@@ -13,6 +13,8 @@ export interface Book {
   pageCount: number;
   isbn?: string;
   coverDataUrl: string;
+  spineDataUrl?: string;     // Foto real rectificada del lomo (opcional)
+  backCoverDataUrl?: string; // Foto real rectificada de la contratapa (opcional)
   spineColor: string;
   accentColor: string;
   textColor: string;

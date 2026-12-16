@@ -23,6 +23,8 @@ create table if not exists public.books (
   page_count integer default 260,
   isbn text default '',
   cover_url text default '',
+  spine_url text,
+  back_cover_url text,
   spine_color text default '#2d221c',
   accent_color text default '#F5D000',
   text_color text default '#f5efe6',

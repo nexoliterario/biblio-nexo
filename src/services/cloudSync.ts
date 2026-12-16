@@ -85,6 +85,8 @@ interface DbBookRow {
   page_count: number | null;
   isbn: string | null;
   cover_url: string | null;
+  spine_url?: string | null;
+  back_cover_url?: string | null;
   spine_color: string | null;
   accent_color: string | null;
   text_color: string | null;
@@ -113,6 +115,8 @@ function mapDbBook(row: DbBookRow): Book {
     pageCount: row.page_count || 260,
     isbn: row.isbn || '',
     coverDataUrl: row.cover_url || '',
+    spineDataUrl: row.spine_url || undefined,
+    backCoverDataUrl: row.back_cover_url || undefined,
     spineColor: row.spine_color || '#2d221c',
     accentColor: row.accent_color || '#F5D000',
     textColor: row.text_color || '#f5efe6',
@@ -225,17 +229,18 @@ export async function updateUserProfile(
 
 async function uploadCoverIfDataUrl(
   userId: string,
-  bookId: string,
-  coverDataUrl: string
-): Promise<string> {
-  if (!coverDataUrl || !coverDataUrl.startsWith('data:image/')) {
+  fileSlug: string,
+  coverDataUrl?: string
+): Promise<string | undefined> {
+  if (!coverDataUrl) return undefined;
+  if (!coverDataUrl.startsWith('data:image/')) {
     return coverDataUrl;
   }
   try {
     const res = await fetch(coverDataUrl);
     const blob = await res.blob();
     const ext = blob.type.includes('png') ? 'png' : blob.type.includes('jpeg') ? 'jpg' : 'webp';
-    const path = `${userId}/${bookId}.${ext}`;
+    const path = `${userId}/${fileSlug}.${ext}`;
     const { error } = await supabase.storage
       .from('book-covers')
       .upload(path, blob, { upsert: true, contentType: blob.type });
@@ -260,9 +265,13 @@ export async function fetchUserBooksCloud(userId: string): Promise<Book[]> {
 }
 
 export async function upsertBookCloud(userId: string, book: Book): Promise<Book> {
-  const coverUrl = await uploadCoverIfDataUrl(userId, book.id, book.coverDataUrl);
+  const [coverUrl, spineUrl, backCoverUrl] = await Promise.all([
+    uploadCoverIfDataUrl(userId, book.id, book.coverDataUrl),
+    uploadCoverIfDataUrl(userId, `${book.id}-spine`, book.spineDataUrl),
+    uploadCoverIfDataUrl(userId, `${book.id}-back`, book.backCoverDataUrl),
+  ]);
 
-  const row = {
+  const baseRow = {
     id: book.id,
     user_id: userId,
     title: book.title,
@@ -271,7 +280,7 @@ export async function upsertBookCloud(userId: string, book: Book): Promise<Book>
     synopsis: book.synopsis,
     page_count: book.pageCount,
     isbn: book.isbn || '',
-    cover_url: coverUrl,
+    cover_url: coverUrl || '',
     spine_color: book.spineColor,
     accent_color: book.accentColor,
     text_color: book.textColor,
@@ -290,9 +299,25 @@ export async function upsertBookCloud(userId: string, book: Book): Promise<Book>
     created_at: book.createdAt,
   };
 
-  const { error } = await supabase.from('books').upsert(row, { onConflict: 'id' });
+  const fullRow = {
+    ...baseRow,
+    spine_url: spineUrl || null,
+    back_cover_url: backCoverUrl || null,
+  };
+
+  let { error } = await supabase.from('books').upsert(fullRow, { onConflict: 'id' });
+  // Graceful fallback if spine_url / back_cover_url columns aren't migrated yet
+  if (error && error.message?.includes('column')) {
+    const retry = await supabase.from('books').upsert(baseRow, { onConflict: 'id' });
+    error = retry.error;
+  }
   if (error) throw error;
-  return { ...book, coverDataUrl: coverUrl };
+  return {
+    ...book,
+    coverDataUrl: coverUrl || book.coverDataUrl,
+    spineDataUrl: spineUrl || book.spineDataUrl,
+    backCoverDataUrl: backCoverUrl || book.backCoverDataUrl,
+  };
 }
 
 export async function deleteBookCloud(bookId: string): Promise<void> {

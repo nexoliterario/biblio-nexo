@@ -48,8 +48,10 @@ export function Book3D({
 
   const dims = useMemo(() => getBookDimensions(book), [book.id, book.pageCount]);
 
-  // Front cover texture loaded from dataURL or URL
+  // Front, optional real Spine, and optional real Back Cover textures
   const [frontTexture, setFrontTexture] = useState<THREE.Texture | null>(null);
+  const [realSpineTexture, setRealSpineTexture] = useState<THREE.Texture | null>(null);
+  const [realBackTexture, setRealBackTexture] = useState<THREE.Texture | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -129,11 +131,83 @@ export function Book3D({
     };
   }, [spineTexture, backTexture, pagesTexture]);
 
+  // Load optional real scanned spine texture
+  useEffect(() => {
+    let active = true;
+    if (!book.spineDataUrl) {
+      setRealSpineTexture(null);
+      return;
+    }
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(
+      book.spineDataUrl,
+      (tex) => {
+        if (!active) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        setRealSpineTexture(tex);
+      },
+      undefined,
+      () => {
+        if (active) setRealSpineTexture(null);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [book.spineDataUrl]);
+
+  // Load optional real scanned back cover texture
+  useEffect(() => {
+    let active = true;
+    if (!book.backCoverDataUrl) {
+      setRealBackTexture(null);
+      return;
+    }
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(
+      book.backCoverDataUrl,
+      (tex) => {
+        if (!active) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        setRealBackTexture(tex);
+      },
+      undefined,
+      () => {
+        if (active) setRealBackTexture(null);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [book.backCoverDataUrl]);
+
   useEffect(() => {
     return () => {
       frontTexture?.dispose();
     };
   }, [frontTexture]);
+
+  useEffect(() => {
+    return () => {
+      realSpineTexture?.dispose();
+    };
+  }, [realSpineTexture]);
+
+  useEffect(() => {
+    return () => {
+      realBackTexture?.dispose();
+    };
+  }, [realBackTexture]);
 
   // Smooth spring-like interpolation for hover lift & shelf repositioning
   useFrame((state, delta) => {
@@ -231,8 +305,9 @@ export function Book3D({
         <meshStandardMaterial attach="material-3" color={book.spineColor} roughness={0.65} />
         <meshStandardMaterial attach="material-4" color="#f2eadc" roughness={0.9} />
         <meshStandardMaterial
+          key={realBackTexture ? realBackTexture.uuid : 'procedural-back'}
           attach="material-5"
-          map={backTexture}
+          map={realBackTexture || backTexture}
           roughness={0.55}
         />
       </mesh>
@@ -246,8 +321,9 @@ export function Book3D({
         <boxGeometry args={[coverThickness, dims.height, dims.thickness]} />
         <meshStandardMaterial attach="material-0" color={book.spineColor} roughness={0.65} />
         <meshStandardMaterial
+          key={realSpineTexture ? realSpineTexture.uuid : 'procedural-spine'}
           attach="material-1"
-          map={spineTexture}
+          map={realSpineTexture || spineTexture}
           roughness={0.48}
           metalness={0.05}
         />

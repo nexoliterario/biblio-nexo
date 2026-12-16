@@ -85,8 +85,11 @@ function CameraOrbitControls({ layout, isPortrait }: { layout: BookcaseLayout; i
 }
 
 function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
-  const themeId = useLibraryStore((s) => s.themeId);
-  const decor = useLibraryStore((s) => s.decor);
+  const viewingProfile = useLibraryStore((s) => s.viewingProfile);
+  const myThemeId = useLibraryStore((s) => s.themeId);
+  const myDecor = useLibraryStore((s) => s.decor);
+  const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
+  const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const theme = SHELF_THEMES[themeId];
 
   const woodTexture = useMemo(
@@ -163,7 +166,10 @@ function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; is
 }
 
 function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
-  const books = useLibraryStore((s) => s.books);
+  const viewingProfile = useLibraryStore((s) => s.viewingProfile);
+  const viewingBooks = useLibraryStore((s) => s.viewingBooks);
+  const myBooks = useLibraryStore((s) => s.books);
+  const books = viewingProfile ? viewingBooks : myBooks;
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
 
@@ -290,7 +296,9 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
 export function BookshelfScene() {
   const isPortrait = useIsPortrait();
   const layout = isPortrait ? MOBILE_PORTRAIT_LAYOUT : DESKTOP_LAYOUT;
-  const themeId = useLibraryStore((s) => s.themeId);
+  const viewingProfile = useLibraryStore((s) => s.viewingProfile);
+  const myThemeId = useLibraryStore((s) => s.themeId);
+  const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
   const theme = SHELF_THEMES[themeId];

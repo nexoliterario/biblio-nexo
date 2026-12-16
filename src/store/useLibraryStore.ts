@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Book, BookDisplayMode, DecorSettings, ReadingStatus, ShelfThemeId } from '../types/book';
+import type {
+  Book,
+  BookDisplayMode,
+  DecorSettings,
+  ReadingStatus,
+  ShelfThemeId,
+  UserProfile,
+} from '../types/book';
 import { generateEditorialCover } from '../utils/sampleCovers';
 import {
   fetchLiveNexoCatalog,
@@ -8,6 +15,29 @@ import {
   resolveNexoCoverUrl,
   type NexoCatalogItem,
 } from '../services/nexoCatalog';
+import { supabase } from '../lib/supabase';
+import {
+  deleteBookCloud,
+  fetchPublicLibraryByUsername,
+  fetchUserBooksCloud,
+  getOrCreateProfile,
+  signOutCloud,
+  updateUserProfile,
+  upsertBookCloud,
+} from '../services/cloudSync';
+
+// Simple per-book debounce timers so typing a review doesn't spam DB writes
+const syncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleBookSync(userId: string, book: Book, delayMs = 350) {
+  const prev = syncTimers.get(book.id);
+  if (prev) clearTimeout(prev);
+  const timer = setTimeout(() => {
+    syncTimers.delete(book.id);
+    upsertBookCloud(userId, book).catch(() => {});
+  }, delayMs);
+  syncTimers.set(book.id, timer);
+}
 
 interface LibraryState {
   books: Book[];
@@ -18,9 +48,29 @@ interface LibraryState {
   isScannerOpen: boolean;
   isSettingsOpen: boolean;
   isCatalogOpen: boolean;
+  isAccountOpen: boolean;
   nexoCatalog: NexoCatalogItem[];
   catalogSource: 'fallback' | 'live';
   isSyncingCatalog: boolean;
+
+  // Cloud auth & profile
+  profile: UserProfile | null;
+  userEmail: string | null;
+  isAuthReady: boolean;
+
+  // Public shared library visitor view (#/@usuario)
+  viewingProfile: UserProfile | null;
+  viewingBooks: Book[];
+  viewingError: string | null;
+  isLoadingPublicView: boolean;
+
+  initCloudAuth: () => () => void;
+  updateMyProfile: (
+    patch: Partial<{ username: string; displayName: string; isPublic: boolean }>
+  ) => Promise<void>;
+  signOut: () => Promise<void>;
+  openPublicLibrary: (username: string, focusBookId?: string) => Promise<void>;
+  exitPublicLibrary: () => void;
 
   addBook: (book: Omit<Book, 'id' | 'createdAt' | 'order'>) => string;
   addNexoBook: (item: NexoCatalogItem, shelfIndex?: number) => string;
@@ -38,6 +88,7 @@ interface LibraryState {
   setScannerOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setCatalogOpen: (open: boolean) => void;
+  setAccountOpen: (open: boolean) => void;
   resetDemoLibrary: () => void;
 }
 
@@ -70,6 +121,7 @@ function createInitialBooks(): Book[] {
       readingStatus: 'read',
       rating: 5,
       notes: 'Obra maestra de la fantasía épica mendocina.',
+      review: 'Una epopeya poética inolvidable con voz propia desde Mendoza para el mundo.',
       shelfIndex: 0,
       order: 0,
       displayMode: 'spine',
@@ -100,6 +152,7 @@ function createInitialBooks(): Book[] {
       readingStatus: 'read',
       rating: 5,
       notes: 'La biblioteca de Babel es literalmente la inspiración de esta app.',
+      review: '',
       shelfIndex: 0,
       order: 1,
       displayMode: 'spine',
@@ -131,6 +184,7 @@ function createInitialBooks(): Book[] {
       readingStatus: 'reading',
       rating: 5,
       notes: 'Atmósfera hipnótica y terror gótico sudamericano.',
+      review: '',
       shelfIndex: 0,
       order: 2,
       displayMode: 'front',
@@ -161,6 +215,7 @@ function createInitialBooks(): Book[] {
       readingStatus: 'read',
       rating: 4,
       notes: '',
+      review: '',
       shelfIndex: 1,
       order: 0,
       displayMode: 'spine',
@@ -191,6 +246,7 @@ function createInitialBooks(): Book[] {
       readingStatus: 'read',
       rating: 5,
       notes: 'Nadie se salva solo.',
+      review: '',
       shelfIndex: 1,
       order: 1,
       displayMode: 'spine',
@@ -221,6 +277,7 @@ function createInitialBooks(): Book[] {
       readingStatus: 'unread',
       rating: 0,
       notes: '',
+      review: '',
       shelfIndex: 1,
       order: 2,
       displayMode: 'stacked',
@@ -245,16 +302,146 @@ export const useLibraryStore = create<LibraryState>()(
       isScannerOpen: false,
       isSettingsOpen: false,
       isCatalogOpen: false,
+      isAccountOpen: false,
       nexoCatalog: NEXO_CATALOG_FALLBACK,
       catalogSource: 'fallback',
       isSyncingCatalog: false,
 
+      profile: null,
+      userEmail: null,
+      isAuthReady: false,
+
+      viewingProfile: null,
+      viewingBooks: [],
+      viewingError: null,
+      isLoadingPublicView: false,
+
+      initCloudAuth: () => {
+        const hydrateSession = async (user: Awaited<ReturnType<typeof supabase.auth.getUser>>['data']['user']) => {
+          if (!user) {
+            set({ profile: null, userEmail: null, isAuthReady: true });
+            return;
+          }
+
+          try {
+            const profile = await getOrCreateProfile(user, get().themeId, get().decor);
+            const cloudBooks = await fetchUserBooksCloud(user.id);
+
+            if (cloudBooks.length > 0) {
+              set({
+                profile,
+                userEmail: user.email || null,
+                books: cloudBooks,
+                themeId: profile.themeId,
+                decor: profile.decor,
+                isAuthReady: true,
+              });
+            } else {
+              // First login: migrate current local library to the user's cloud account!
+              const localBooks = get().books;
+              set({
+                profile,
+                userEmail: user.email || null,
+                isAuthReady: true,
+              });
+              const uploaded: Book[] = [];
+              for (const b of localBooks) {
+                const uniqueBook: Book = {
+                  ...b,
+                  id: b.id.startsWith('sample-') ? `${user.id.slice(0, 8)}-${b.id}` : b.id,
+                };
+                try {
+                  const synced = await upsertBookCloud(user.id, uniqueBook);
+                  uploaded.push(synced);
+                } catch {
+                  uploaded.push(uniqueBook);
+                }
+              }
+              if (uploaded.length > 0) {
+                set({ books: uploaded });
+              }
+            }
+          } catch {
+            set({ isAuthReady: true });
+          }
+        };
+
+        supabase.auth.getSession().then(({ data }) => {
+          hydrateSession(data.session?.user ?? null);
+        });
+
+        const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+          hydrateSession(session?.user ?? null);
+        });
+
+        return () => {
+          sub.subscription.unsubscribe();
+        };
+      },
+
+      updateMyProfile: async (patch) => {
+        const current = get().profile;
+        if (!current) return;
+        const updated = await updateUserProfile(current.id, patch);
+        set({ profile: updated });
+      },
+
+      signOut: async () => {
+        await signOutCloud();
+        set({ profile: null, userEmail: null, isAccountOpen: false });
+      },
+
+      openPublicLibrary: async (username, focusBookId) => {
+        set({ isLoadingPublicView: true, viewingError: null, selectedBookId: null });
+        try {
+          const result = await fetchPublicLibraryByUsername(username);
+          if (!result) {
+            set({
+              viewingProfile: null,
+              viewingBooks: [],
+              viewingError: `No encontramos una biblioteca pública para @${username}.`,
+              isLoadingPublicView: false,
+            });
+            return;
+          }
+          set({
+            viewingProfile: result.profile,
+            viewingBooks: result.books,
+            viewingError: null,
+            isLoadingPublicView: false,
+            selectedBookId: focusBookId || null,
+          });
+        } catch {
+          set({
+            viewingProfile: null,
+            viewingBooks: [],
+            viewingError: 'No pudimos cargar esa biblioteca en este momento.',
+            isLoadingPublicView: false,
+          });
+        }
+      },
+
+      exitPublicLibrary: () => {
+        set({
+          viewingProfile: null,
+          viewingBooks: [],
+          viewingError: null,
+          selectedBookId: null,
+        });
+        if (window.location.hash.startsWith('#/@')) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+      },
+
       addBook: (bookData) => {
-        const id = `book-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const profile = get().profile;
+        const prefix = profile ? profile.id.slice(0, 8) : 'book';
+        const id = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const shelfBooks = get().books.filter((b) => b.shelfIndex === bookData.shelfIndex);
         const maxOrder = shelfBooks.reduce((acc, b) => Math.max(acc, b.order), -1);
         const newBook: Book = {
           ...bookData,
+          review: bookData.review || '',
           id,
           order: maxOrder + 1,
           createdAt: Date.now(),
@@ -263,6 +450,17 @@ export const useLibraryStore = create<LibraryState>()(
           books: [...state.books, newBook],
           selectedBookId: id,
         }));
+        if (profile) {
+          upsertBookCloud(profile.id, newBook)
+            .then((synced) => {
+              if (synced.coverDataUrl !== newBook.coverDataUrl) {
+                set((state) => ({
+                  books: state.books.map((b) => (b.id === id ? synced : b)),
+                }));
+              }
+            })
+            .catch(() => {});
+        }
         return id;
       },
 
@@ -272,7 +470,6 @@ export const useLibraryStore = create<LibraryState>()(
           set({ selectedBookId: existing.id });
           return existing.id;
         }
-        // Auto-pick the shelf with fewest books if not specified
         const counts = [0, 1, 2].map(
           (idx) => get().books.filter((b) => b.shelfIndex === idx).length
         );
@@ -292,6 +489,7 @@ export const useLibraryStore = create<LibraryState>()(
           readingStatus: 'unread',
           rating: 0,
           notes: '',
+          review: '',
           shelfIndex,
           displayMode: 'spine',
           nexoId: item.id,
@@ -316,6 +514,11 @@ export const useLibraryStore = create<LibraryState>()(
         set((state) => ({
           books: state.books.map((b) => (b.id === id ? { ...b, ...patch } : b)),
         }));
+        const profile = get().profile;
+        const updated = get().books.find((b) => b.id === id);
+        if (profile && updated) {
+          scheduleBookSync(profile.id, updated);
+        }
       },
 
       deleteBook: (id) => {
@@ -323,11 +526,15 @@ export const useLibraryStore = create<LibraryState>()(
           books: state.books.filter((b) => b.id !== id),
           selectedBookId: state.selectedBookId === id ? null : state.selectedBookId,
         }));
+        if (get().profile) {
+          deleteBookCloud(id).catch(() => {});
+        }
       },
 
       selectBook: (id) => set({ selectedBookId: id }),
 
       moveBookOrder: (id, direction) => {
+        const affected: Book[] = [];
         set((state) => {
           const target = state.books.find((b) => b.id === id);
           if (!target) return state;
@@ -343,12 +550,21 @@ export const useLibraryStore = create<LibraryState>()(
           reordered.splice(swapIdx, 0, moved);
 
           const orderMap = new Map(reordered.map((b, i) => [b.id, i]));
-          return {
-            books: state.books.map((b) =>
-              orderMap.has(b.id) ? { ...b, order: orderMap.get(b.id)! } : b
-            ),
-          };
+          const nextBooks = state.books.map((b) => {
+            if (orderMap.has(b.id)) {
+              const nb = { ...b, order: orderMap.get(b.id)! };
+              affected.push(nb);
+              return nb;
+            }
+            return b;
+          });
+          return { books: nextBooks };
         });
+
+        const profile = get().profile;
+        if (profile) {
+          affected.forEach((b) => scheduleBookSync(profile.id, b, 250));
+        }
       },
 
       moveBookToShelf: (id, shelfIndex) => {
@@ -363,31 +579,47 @@ export const useLibraryStore = create<LibraryState>()(
             ),
           };
         });
+        const profile = get().profile;
+        const updated = get().books.find((b) => b.id === id);
+        if (profile && updated) {
+          scheduleBookSync(profile.id, updated, 200);
+        }
       },
 
       setDisplayMode: (id, displayMode) => {
-        set((state) => ({
-          books: state.books.map((b) => (b.id === id ? { ...b, displayMode } : b)),
-        }));
+        get().updateBook(id, { displayMode });
       },
 
       setReadingStatus: (id, readingStatus) => {
-        set((state) => ({
-          books: state.books.map((b) => (b.id === id ? { ...b, readingStatus } : b)),
-        }));
+        get().updateBook(id, { readingStatus });
       },
 
-      setThemeId: (themeId) => set({ themeId }),
+      setThemeId: (themeId) => {
+        set({ themeId });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { themeId })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
 
-      toggleDecor: (key) =>
-        set((state) => ({
-          decor: { ...state.decor, [key]: !state.decor[key] },
-        })),
+      toggleDecor: (key) => {
+        const nextDecor = { ...get().decor, [key]: !get().decor[key] };
+        set({ decor: nextDecor });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
 
       setGeminiApiKey: (geminiApiKey) => set({ geminiApiKey }),
       setScannerOpen: (isScannerOpen) => set({ isScannerOpen }),
       setSettingsOpen: (isSettingsOpen) => set({ isSettingsOpen }),
       setCatalogOpen: (isCatalogOpen) => set({ isCatalogOpen }),
+      setAccountOpen: (isAccountOpen) => set({ isAccountOpen }),
 
       resetDemoLibrary: () =>
         set({

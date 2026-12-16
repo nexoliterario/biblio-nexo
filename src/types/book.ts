@@ -20,7 +20,8 @@ export interface Book {
   readingStatus: ReadingStatus;
   rating: number;
   notes: string;
-  shelfIndex: number; // 0 = top, 1 = middle, 2 = bottom
+  review?: string; // Reseña pública compartible
+  shelfIndex: number; // 0 = top, 1 = middle, 2 = bottom, 3 = fourth (mobile)
   order: number;
   displayMode: BookDisplayMode;
   createdAt: number;
@@ -28,6 +29,16 @@ export interface Book {
   isNexoEdition?: boolean;
   storeUrl?: string;
   genre?: string;
+}
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  themeId: ShelfThemeId;
+  decor: DecorSettings;
+  isPublic: boolean;
 }
 
 export interface DecorSettings {

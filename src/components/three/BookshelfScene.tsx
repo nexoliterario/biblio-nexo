@@ -309,7 +309,11 @@ export function BookshelfScene() {
         shadows
         dpr={[1, 2]}
         camera={{ position: layout.cameraPos, fov: isPortrait ? 45 : 40 }}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+        gl={{
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.08,
+          preserveDrawingBuffer: true,
+        }}
         onPointerMissed={() => {
           if (selectedBookId) selectBook(null);
         }}

@@ -49,6 +49,8 @@ interface LibraryState {
   isSettingsOpen: boolean;
   isCatalogOpen: boolean;
   isAccountOpen: boolean;
+  isCommunityOpen: boolean;
+  storyShareTarget: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null;
   nexoCatalog: NexoCatalogItem[];
   catalogSource: 'fallback' | 'live';
   isSyncingCatalog: boolean;
@@ -74,6 +76,7 @@ interface LibraryState {
 
   addBook: (book: Omit<Book, 'id' | 'createdAt' | 'order'>) => string;
   addNexoBook: (item: NexoCatalogItem, shelfIndex?: number) => string;
+  copyBookToMyShelf: (book: Book) => string;
   syncNexoCatalog: () => Promise<void>;
   updateBook: (id: string, patch: Partial<Book>) => void;
   deleteBook: (id: string) => void;
@@ -89,6 +92,8 @@ interface LibraryState {
   setSettingsOpen: (open: boolean) => void;
   setCatalogOpen: (open: boolean) => void;
   setAccountOpen: (open: boolean) => void;
+  setCommunityOpen: (open: boolean) => void;
+  setStoryShareTarget: (target: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null) => void;
   resetDemoLibrary: () => void;
 }
 
@@ -303,6 +308,8 @@ export const useLibraryStore = create<LibraryState>()(
       isSettingsOpen: false,
       isCatalogOpen: false,
       isAccountOpen: false,
+      isCommunityOpen: false,
+      storyShareTarget: null,
       nexoCatalog: NEXO_CATALOG_FALLBACK,
       catalogSource: 'fallback',
       isSyncingCatalog: false,
@@ -499,6 +506,38 @@ export const useLibraryStore = create<LibraryState>()(
         });
       },
 
+      copyBookToMyShelf: (source) => {
+        const counts = [0, 1, 2].map(
+          (idx) => get().books.filter((b) => b.shelfIndex === idx).length
+        );
+        const autoShelf = counts.indexOf(Math.min(...counts));
+        return get().addBook({
+          title: source.title,
+          author: source.author,
+          publisher: source.publisher,
+          synopsis: source.synopsis,
+          pageCount: source.pageCount,
+          isbn: source.isbn,
+          coverDataUrl: source.coverDataUrl,
+          spineDataUrl: source.spineDataUrl,
+          backCoverDataUrl: source.backCoverDataUrl,
+          spineColor: source.spineColor,
+          accentColor: source.accentColor,
+          textColor: source.textColor,
+          sprayedEdgeColor: source.sprayedEdgeColor,
+          readingStatus: 'unread',
+          rating: 0,
+          notes: '',
+          review: '',
+          shelfIndex: autoShelf,
+          displayMode: 'spine',
+          nexoId: source.nexoId,
+          isNexoEdition: source.isNexoEdition,
+          storeUrl: source.storeUrl,
+          genre: source.genre,
+        });
+      },
+
       syncNexoCatalog: async () => {
         if (get().isSyncingCatalog) return;
         set({ isSyncingCatalog: true });
@@ -620,6 +659,8 @@ export const useLibraryStore = create<LibraryState>()(
       setSettingsOpen: (isSettingsOpen) => set({ isSettingsOpen }),
       setCatalogOpen: (isCatalogOpen) => set({ isCatalogOpen }),
       setAccountOpen: (isAccountOpen) => set({ isAccountOpen }),
+      setCommunityOpen: (isCommunityOpen) => set({ isCommunityOpen }),
+      setStoryShareTarget: (storyShareTarget) => set({ storyShareTarget }),
 
       resetDemoLibrary: () =>
         set({

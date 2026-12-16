@@ -1,13 +1,25 @@
-import { useEffect } from 'react';
-import { ArrowLeft, Camera, Library, Loader2, SlidersHorizontal, User } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import {
+  ArrowLeft,
+  Camera,
+  Instagram,
+  Library,
+  Loader2,
+  SlidersHorizontal,
+  User,
+  Users,
+} from 'lucide-react';
 import { BookshelfScene } from './components/three/BookshelfScene';
 import { ScannerModal } from './components/ScannerModal';
 import { BookInspectorPanel } from './components/BookInspectorPanel';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { NexoCatalogModal } from './components/NexoCatalogModal';
 import { AccountModal } from './components/AccountModal';
+import { CommunityModal } from './components/CommunityModal';
+import { StoryShareModal } from './components/StoryShareModal';
 import { BiblioNexoLogo } from './components/BiblioNexoLogo';
 import { useLibraryStore } from './store/useLibraryStore';
+import { countSharedBooks } from './services/socialService';
 
 export function App() {
   const books = useLibraryStore((s) => s.books);
@@ -25,14 +37,14 @@ export function App() {
   const setSettingsOpen = useLibraryStore((s) => s.setSettingsOpen);
   const setCatalogOpen = useLibraryStore((s) => s.setCatalogOpen);
   const setAccountOpen = useLibraryStore((s) => s.setAccountOpen);
+  const setCommunityOpen = useLibraryStore((s) => s.setCommunityOpen);
+  const setStoryShareTarget = useLibraryStore((s) => s.setStoryShareTarget);
 
-  // Initialize Supabase Auth session listener
   useEffect(() => {
     const cleanup = initCloudAuth();
     return cleanup;
   }, [initCloudAuth]);
 
-  // Hash router for shareable public libraries: #/@usuario and #/@usuario/libro/<id>
   useEffect(() => {
     const parseHash = () => {
       const hash = window.location.hash;
@@ -52,10 +64,15 @@ export function App() {
   const displayedBooks = isVisitor ? viewingBooks : books;
   const readCount = displayedBooks.filter((b) => b.readingStatus === 'read').length;
 
+  const sharedCount = useMemo(() => {
+    if (!isVisitor || viewingProfile?.id === profile?.id) return 0;
+    return countSharedBooks(books, viewingBooks);
+  }, [isVisitor, viewingProfile?.id, profile?.id, books, viewingBooks]);
+
   return (
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#F4F1E8] select-none flex flex-col">
       {/* Sticky Neo-Editorial Header matching nexoliterario.com */}
-      <header className="relative z-30 h-[58px] md:h-[74px] shrink-0 flex items-center justify-between px-3.5 md:px-6 bg-[#F4F1E8]/96 backdrop-blur-md border-b-2 border-[#0D0D0F]">
+      <header className="relative z-30 h-[58px] md:h-[74px] shrink-0 flex items-center justify-between px-3 md:px-6 bg-[#F4F1E8]/96 backdrop-blur-md border-b-2 border-[#0D0D0F]">
         <div className="md:hidden">
           <BiblioNexoLogo showSubline={false} />
         </div>
@@ -63,8 +80,8 @@ export function App() {
           <BiblioNexoLogo showSubline={true} />
         </div>
 
-        {/* Center Editorial Counter Pill (desktop) */}
-        <div className="hidden lg:flex items-center gap-2.5 px-3.5 py-1.5 rounded-[4px] bg-[#0D0D0F] text-white font-mono-nexo text-[11px] uppercase tracking-[0.09em]">
+        {/* Center Editorial Counter Pill (desktop xl) */}
+        <div className="hidden xl:flex items-center gap-2.5 px-3.5 py-1.5 rounded-[4px] bg-[#0D0D0F] text-white font-mono-nexo text-[11px] uppercase tracking-[0.09em]">
           <span className="w-2 h-2 rounded-full bg-[#F5D000] shrink-0" />
           <span>
             {displayedBooks.length} {displayedBooks.length === 1 ? 'LIBRO' : 'LIBROS'} · {readCount}{' '}
@@ -72,11 +89,27 @@ export function App() {
           </span>
         </div>
 
-        {/* Mobile Right: Account + Counter + Settings */}
+        {/* Mobile Right: Community + Story + Account + Settings */}
         <div className="flex md:hidden items-center gap-1.5">
           <button
+            onClick={() => setCommunityOpen(true)}
+            className="nexo-icon-btn w-9 h-9 flex items-center justify-center"
+            title="Comunidad y reseñas"
+            aria-label="Comunidad"
+          >
+            <Users className="w-4 h-4 text-[#901D78]" />
+          </button>
+          <button
+            onClick={() => setStoryShareTarget({ mode: 'shelfie' })}
+            className="nexo-icon-btn w-9 h-9 flex items-center justify-center"
+            title="Compartir estantería en Instagram Stories"
+            aria-label="Story Instagram"
+          >
+            <Instagram className="w-4 h-4 text-[#901D78]" />
+          </button>
+          <button
             onClick={() => setAccountOpen(true)}
-            className="nexo-icon-btn h-9 px-2.5 flex items-center gap-1.5 text-xs font-display font-bold"
+            className="nexo-icon-btn h-9 px-2 flex items-center gap-1 text-xs font-display font-bold"
             aria-label="Cuenta y compartir"
           >
             {profile?.avatarUrl ? (
@@ -88,7 +121,7 @@ export function App() {
             ) : (
               <User className="w-4 h-4 text-[#901D78]" />
             )}
-            <span className="max-w-[78px] truncate">
+            <span className="max-w-[60px] truncate">
               {profile ? `@${profile.username}` : 'Entrar'}
             </span>
           </button>
@@ -106,6 +139,24 @@ export function App() {
 
         {/* Desktop Right Actions */}
         <div className="hidden md:flex items-center gap-2">
+          <button
+            onClick={() => setCommunityOpen(true)}
+            className="nexo-icon-btn h-10 px-3 flex items-center gap-1.5 text-xs font-display font-bold"
+            title="Explorar reseñas y bibliotecas 3D"
+          >
+            <Users className="w-4 h-4 text-[#901D78]" />
+            <span>Comunidad</span>
+          </button>
+
+          <button
+            onClick={() => setStoryShareTarget({ mode: 'shelfie' })}
+            className="nexo-icon-btn w-10 h-10 flex items-center justify-center"
+            title="Crear Story 9:16 de tu estantería 3D"
+            aria-label="Story Instagram"
+          >
+            <Instagram className="w-4 h-4 text-[#901D78]" />
+          </button>
+
           {!isVisitor && (
             <>
               <button
@@ -128,7 +179,7 @@ export function App() {
                 className="nexo-btn nexo-btn-primary px-4 py-2 text-sm flex items-center gap-2"
               >
                 <Camera className="w-4 h-4" />
-                <span>Escanear libro</span>
+                <span>Escanear</span>
               </button>
             </>
           )}
@@ -154,11 +205,16 @@ export function App() {
 
       {/* Public Shared Library Visitor Banner */}
       {isVisitor && viewingProfile && (
-        <div className="relative z-20 shrink-0 bg-[#0D0D0F] text-white border-b-2 border-[#F5D000] px-4 py-2 flex items-center justify-between gap-3">
+        <div className="relative z-20 shrink-0 bg-[#0D0D0F] text-white border-b-2 border-[#F5D000] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[#F5D000] shrink-0" />
             <p className="font-mono-nexo text-[11px] uppercase tracking-wider truncate">
-              BIBLIOTECA PÚBLICA DE <strong className="text-[#F5D000]">@{viewingProfile.username}</strong>
+              BIBLIOTECA DE <strong className="text-[#F5D000]">@{viewingProfile.username}</strong>
+              {sharedCount > 0 && (
+                <span className="ml-2 px-1.5 py-0.5 rounded bg-[#901D78] text-white text-[10px]">
+                  {sharedCount} {sharedCount === 1 ? 'LIBRO' : 'LIBROS'} EN COMÚN
+                </span>
+              )}
             </p>
           </div>
           <button
@@ -205,8 +261,8 @@ export function App() {
               <span className="w-2 h-2 rounded-full bg-[#F5D000] shrink-0" />
               <span>
                 {isVisitor
-                  ? `TOCÁ CUALQUIER LIBRO PARA LEER LAS RESEÑAS DE @${viewingProfile?.username.toUpperCase()}`
-                  : 'TOCÁ UN LIBRO PARA VER SU SINOPSIS, RESEÑA Y ACOMODARLO · ARRASTRÁ PARA GIRAR'}
+                  ? `TOCÁ CUALQUIER LIBRO PARA LEER RESEÑAS O SUMARLO A TU ESTANTE`
+                  : 'TOCÁ UN LIBRO PARA VER SU SINOPSIS, RESEÑAS DE LECTORES Y COMPARTIR EN STORIES'}
               </span>
             </div>
           </div>
@@ -238,7 +294,7 @@ export function App() {
       {/* Book Inspector (Bottom Sheet on Mobile, Side Card on Desktop) */}
       <BookInspectorPanel />
 
-      {/* Cover Scanner & 3D Generator Modal */}
+      {/* Cover/Spine/Back Scanner Modal */}
       <ScannerModal />
 
       {/* Theme, Decor & AI Settings Drawer */}
@@ -249,6 +305,12 @@ export function App() {
 
       {/* Google Login, @usuario Profile & Share Modal */}
       <AccountModal />
+
+      {/* Community Reviews & Public Libraries Explorer */}
+      <CommunityModal />
+
+      {/* 9:16 Instagram Story Card Generator */}
+      <StoryShareModal />
     </div>
   );
 }

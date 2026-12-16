@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   Globe,
+  Instagram,
   Lock,
   LogOut,
   Mail,
@@ -26,6 +27,7 @@ export function AccountModal() {
   const updateMyProfile = useLibraryStore((s) => s.updateMyProfile);
   const signOut = useLibraryStore((s) => s.signOut);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
+  const setStoryShareTarget = useLibraryStore((s) => s.setStoryShareTarget);
 
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -280,6 +282,17 @@ export function AccountModal() {
                     Ver pública
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setStoryShareTarget({ mode: 'shelfie' });
+                  }}
+                  className="nexo-btn nexo-btn-primary w-full py-2 px-3 text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Instagram className="w-3.5 h-3.5 text-[#F5D000]" />
+                  Crear Story 9:16 de mi estantería 3D
+                </button>
               </div>
 
               {/* Edit Handle & Privacy */}

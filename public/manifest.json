@@ -2,7 +2,7 @@
   "name": "BiblioNexo — Tu Biblioteca Virtual 3D",
   "short_name": "BiblioNexo",
   "description": "Escaneá tus libros físicos, guardá sus sinopsis y armá tu biblioteca virtual 3D con el catálogo de Nexo Editorial.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F4F1E8",

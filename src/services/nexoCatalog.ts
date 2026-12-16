@@ -59,14 +59,14 @@ function getGenreStyle(categoryKey: string) {
 }
 
 /**
- * Converts a nexoliterario.com book image URL to use our /nexo-books/ proxy
- * (handled by Vite proxy in dev and Netlify _redirects in production)
- * so WebGL/Three.js can load real cover textures cleanly without CORS blocks.
+ * Converts a nexoliterario.com book image URL to use our bundled local /nexo-books/ assets
+ * (works seamlessly on GitHub Pages subpaths, custom domains, and offline without CORS issues).
  */
 export function resolveNexoCoverUrl(rawUrl: string): string {
   if (!rawUrl) return '';
   if (rawUrl.startsWith('https://nexoliterario.com/assets/img/books/')) {
-    return rawUrl.replace('https://nexoliterario.com/assets/img/books/', '/nexo-books/');
+    const fileName = rawUrl.slice('https://nexoliterario.com/assets/img/books/'.length);
+    return `${import.meta.env.BASE_URL}nexo-books/${fileName}`;
   }
   return rawUrl;
 }

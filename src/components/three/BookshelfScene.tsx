@@ -1,0 +1,348 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { OrbitControls as ThreeOrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { SHELF_THEMES } from '../../types/book';
+import { createWoodTexture } from '../../utils/bookTextures';
+import { useIsPortrait } from '../../hooks/useIsPortrait';
+import { Book3D, getBookDimensions } from './Book3D';
+import { CeramicMug, CozyCandle, FairyLights, PottedPlant } from './DecorProps';
+
+const SHELF_DEPTH = 0.85;
+const PLANK_THICKNESS = 0.085;
+
+interface BookcaseLayout {
+  shelfYs: number[];
+  shelfWidth: number;
+  sideHeight: number;
+  centerY: number;
+  crownY: number;
+  plinthY: number;
+  groundY: number;
+  cameraPos: [number, number, number];
+  targetY: number;
+}
+
+const DESKTOP_LAYOUT: BookcaseLayout = {
+  shelfYs: [1.05, -0.05, -1.15],
+  shelfWidth: 4.4,
+  sideHeight: 3.68,
+  centerY: 0.35,
+  crownY: 2.18,
+  plinthY: -1.31,
+  groundY: -1.44,
+  cameraPos: [0, 0.38, 5.85],
+  targetY: 0.38,
+};
+
+// Tall SlowRead-style portrait bookcase (4 vertical shelves, taller than wide!)
+const MOBILE_PORTRAIT_LAYOUT: BookcaseLayout = {
+  shelfYs: [1.66, 0.58, -0.5, -1.58],
+  shelfWidth: 2.34,
+  sideHeight: 4.74,
+  centerY: 0.44,
+  crownY: 2.8,
+  plinthY: -1.75,
+  groundY: -1.88,
+  cameraPos: [0, 0.48, 7.15],
+  targetY: 0.48,
+};
+
+function CameraOrbitControls({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
+  const { camera, gl } = useThree();
+  const controlsRef = useRef<ThreeOrbitControls | null>(null);
+
+  useEffect(() => {
+    camera.position.set(...layout.cameraPos);
+    camera.updateProjectionMatrix();
+
+    const controls = new ThreeOrbitControls(camera, gl.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = isPortrait;
+    controls.minDistance = isPortrait ? 3.8 : 2.8;
+    controls.maxDistance = isPortrait ? 9.2 : 7.4;
+    controls.minAzimuthAngle = -Math.PI / 5;
+    controls.maxAzimuthAngle = Math.PI / 5;
+    controls.minPolarAngle = Math.PI / 3.4;
+    controls.maxPolarAngle = Math.PI / 1.8;
+    controls.target.set(0, layout.targetY, 0);
+    controls.update();
+    controlsRef.current = controls;
+
+    return () => {
+      controls.dispose();
+      controlsRef.current = null;
+    };
+  }, [camera, gl, layout, isPortrait]);
+
+  useFrame(() => {
+    controlsRef.current?.update();
+  });
+
+  return null;
+}
+
+function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
+  const themeId = useLibraryStore((s) => s.themeId);
+  const decor = useLibraryStore((s) => s.decor);
+  const theme = SHELF_THEMES[themeId];
+
+  const woodTexture = useMemo(
+    () => createWoodTexture(theme.woodPrimary, theme.woodSecondary),
+    [theme.woodPrimary, theme.woodSecondary]
+  );
+
+  useEffect(() => {
+    return () => {
+      woodTexture.dispose();
+    };
+  }, [woodTexture]);
+
+  const decorRightX = layout.shelfWidth / 2 - (isPortrait ? 0.24 : 0.34);
+  const bottomShelfIdx = layout.shelfYs.length - 1;
+
+  return (
+    <group>
+      {/* Back Panel */}
+      <mesh position={[0, layout.centerY, -SHELF_DEPTH / 2 + 0.02]} receiveShadow>
+        <boxGeometry args={[layout.shelfWidth + 0.16, layout.sideHeight - 0.03, 0.05]} />
+        <meshStandardMaterial color={theme.backPanel} roughness={0.85} />
+      </mesh>
+
+      {/* Left & Right Side Walls */}
+      <mesh
+        position={[-layout.shelfWidth / 2 - 0.07, layout.centerY, 0]}
+        castShadow
+        receiveShadow
+      >
+        <boxGeometry args={[0.14, layout.sideHeight, SHELF_DEPTH + 0.04]} />
+        <meshStandardMaterial map={woodTexture} roughness={0.62} />
+      </mesh>
+      <mesh
+        position={[layout.shelfWidth / 2 + 0.07, layout.centerY, 0]}
+        castShadow
+        receiveShadow
+      >
+        <boxGeometry args={[0.14, layout.sideHeight, SHELF_DEPTH + 0.04]} />
+        <meshStandardMaterial map={woodTexture} roughness={0.62} />
+      </mesh>
+
+      {/* Top Crown Plank */}
+      <mesh position={[0, layout.crownY, 0.03]} castShadow receiveShadow>
+        <boxGeometry args={[layout.shelfWidth + 0.36, 0.14, SHELF_DEPTH + 0.14]} />
+        <meshStandardMaterial map={woodTexture} roughness={0.58} />
+      </mesh>
+
+      {/* Bottom Base Plinth */}
+      <mesh position={[0, layout.plinthY, 0.02]} castShadow receiveShadow>
+        <boxGeometry args={[layout.shelfWidth + 0.28, 0.24, SHELF_DEPTH + 0.1]} />
+        <meshStandardMaterial map={woodTexture} roughness={0.65} />
+      </mesh>
+
+      {/* Main Shelves */}
+      {layout.shelfYs.map((y, idx) => (
+        <mesh key={idx} position={[0, y - PLANK_THICKNESS / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[layout.shelfWidth, PLANK_THICKNESS, SHELF_DEPTH]} />
+          <meshStandardMaterial map={woodTexture} roughness={0.6} />
+        </mesh>
+      ))}
+
+      {/* Cozy 3D Decor Items scaled cleanly to active bookcase width */}
+      {decor.candle && <CozyCandle position={[decorRightX, layout.shelfYs[0], 0.1]} />}
+      {decor.plant && <PottedPlant position={[decorRightX, layout.shelfYs[1], 0.06]} />}
+      {decor.mug && (
+        <CeramicMug position={[decorRightX, layout.shelfYs[bottomShelfIdx], 0.12]} />
+      )}
+      {decor.fairyLights && (
+        <FairyLights y={layout.crownY - 0.11} spanWidth={layout.shelfWidth - 0.22} />
+      )}
+    </group>
+  );
+}
+
+function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
+  const books = useLibraryStore((s) => s.books);
+  const selectedBookId = useLibraryStore((s) => s.selectedBookId);
+  const selectBook = useLibraryStore((s) => s.selectBook);
+
+  const placements = useMemo(() => {
+    const result: Array<{
+      book: (typeof books)[number];
+      position: [number, number, number];
+      rotation: [number, number, number];
+    }> = [];
+
+    const shelfCount = layout.shelfYs.length;
+    const startX = -layout.shelfWidth / 2 + (isPortrait ? 0.16 : 0.24);
+    const maxRightX = layout.shelfWidth / 2 - (isPortrait ? 0.42 : 0.52);
+
+    // Group books by shelfIndex (clamping to available shelves)
+    const buckets: Array<Array<(typeof books)[number]>> = Array.from(
+      { length: shelfCount },
+      () => []
+    );
+
+    const sortedAll = [...books].sort((a, b) =>
+      a.shelfIndex !== b.shelfIndex ? a.shelfIndex - b.shelfIndex : a.order - b.order
+    );
+
+    for (const b of sortedAll) {
+      const idx = Math.max(0, Math.min(shelfCount - 1, b.shelfIndex));
+      buckets[idx].push(b);
+    }
+
+    // Track horizontal cursors per shelf so portrait overflow wraps neatly to the next shelf
+    const cursors = Array.from({ length: shelfCount }, () => startX);
+
+    for (let shelfIdx = 0; shelfIdx < shelfCount; shelfIdx++) {
+      let stackActive = false;
+      let stackX = 0;
+      let stackY = layout.shelfYs[shelfIdx];
+      let stackWidth = 0;
+
+      for (const book of buckets[shelfIdx]) {
+        const dims = getBookDimensions(book);
+        const neededW =
+          book.displayMode === 'front'
+            ? dims.width + 0.12
+            : book.displayMode === 'stacked'
+            ? dims.height + 0.08
+            : dims.thickness + 0.024;
+
+        // If portrait shelf is full, flow gracefully to next shelf with room
+        let targetShelf = shelfIdx;
+        if (cursors[targetShelf] + neededW > maxRightX && targetShelf < shelfCount - 1) {
+          for (let next = targetShelf + 1; next < shelfCount; next++) {
+            if (cursors[next] + neededW <= maxRightX) {
+              targetShelf = next;
+              stackActive = false;
+              break;
+            }
+          }
+        }
+
+        const surfaceY = layout.shelfYs[targetShelf];
+
+        if (book.displayMode === 'stacked') {
+          if (!stackActive || targetShelf !== shelfIdx) {
+            stackActive = true;
+            stackWidth = dims.height;
+            stackX = cursors[targetShelf] + stackWidth / 2 + 0.03;
+            stackY = surfaceY;
+          }
+          const y = stackY + dims.thickness / 2;
+          const jitterY = ((book.order % 3) - 1) * 0.05;
+          result.push({
+            book,
+            position: [stackX, y, 0.04],
+            rotation: [-Math.PI / 2, jitterY, Math.PI / 2],
+          });
+          stackY += dims.thickness + 0.004;
+          stackWidth = Math.max(stackWidth, dims.height);
+          cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.08);
+        } else {
+          stackActive = false;
+          if (book.displayMode === 'front') {
+            const x = cursors[targetShelf] + dims.width / 2 + 0.04;
+            const y = surfaceY + dims.height / 2;
+            result.push({
+              book,
+              position: [x, y, 0.06],
+              rotation: [-0.07, -0.06, 0],
+            });
+            cursors[targetShelf] = x + dims.width / 2 + 0.08;
+          } else {
+            const x = cursors[targetShelf] + dims.thickness / 2;
+            const y = surfaceY + dims.height / 2;
+            result.push({
+              book,
+              position: [x, y, 0.04],
+              rotation: [0, Math.PI / 2, 0],
+            });
+            cursors[targetShelf] = x + dims.thickness / 2 + 0.022;
+          }
+        }
+      }
+    }
+
+    return result;
+  }, [books, layout, isPortrait]);
+
+  return (
+    <group>
+      {placements.map(({ book, position, rotation }) => (
+        <Book3D
+          key={book.id}
+          book={book}
+          targetPosition={position}
+          targetRotation={rotation}
+          isSelected={selectedBookId === book.id}
+          isPortrait={isPortrait}
+          onSelect={(id) => selectBook(selectedBookId === id ? null : id)}
+        />
+      ))}
+    </group>
+  );
+}
+
+export function BookshelfScene() {
+  const isPortrait = useIsPortrait();
+  const layout = isPortrait ? MOBILE_PORTRAIT_LAYOUT : DESKTOP_LAYOUT;
+  const themeId = useLibraryStore((s) => s.themeId);
+  const selectedBookId = useLibraryStore((s) => s.selectedBookId);
+  const selectBook = useLibraryStore((s) => s.selectBook);
+  const theme = SHELF_THEMES[themeId];
+
+  return (
+    <div className="w-full h-full relative">
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: layout.cameraPos, fov: isPortrait ? 45 : 40 }}
+        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+        onPointerMissed={() => {
+          if (selectedBookId) selectBook(null);
+        }}
+      >
+        <color attach="background" args={[theme.wallColor]} />
+        <fog attach="fog" args={[theme.wallColor, 8, 16]} />
+
+        {/* Warm cozy studio lighting */}
+        <ambientLight intensity={theme.ambientIntensity} color="#fff2e2" />
+        <directionalLight
+          position={[3.5, 5.5, 4.5]}
+          intensity={1.55}
+          color="#fff4e4"
+          castShadow
+          shadow-mapSize={[1024, 1024]}
+          shadow-bias={-0.0004}
+        />
+        <pointLight
+          position={[-2.4, 2.4, 2.6]}
+          intensity={1.2}
+          color={theme.warmLightColor}
+          distance={10}
+        />
+        <pointLight position={[0, -1.2, 3.4]} intensity={0.45} color="#ffdcb5" />
+
+        {/* Wall backdrop */}
+        <mesh position={[0, 0.4, -0.58]} receiveShadow>
+          <planeGeometry args={[18, 14]} />
+          <meshStandardMaterial color={theme.wallColor} roughness={0.95} />
+        </mesh>
+
+        {/* Ground plane receiving soft shadow */}
+        <mesh position={[0, layout.groundY, 0.2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[16, 8]} />
+          <shadowMaterial transparent opacity={0.28} />
+        </mesh>
+
+        <BookshelfStructure layout={layout} isPortrait={isPortrait} />
+        <BooksLayer layout={layout} isPortrait={isPortrait} />
+        <CameraOrbitControls layout={layout} isPortrait={isPortrait} />
+      </Canvas>
+    </div>
+  );
+}

@@ -16,6 +16,27 @@ export function buildReviewShareUrl(username: string, bookId: string): string {
   return `${getAppBaseUrl()}#/@${clean}/libro/${encodeURIComponent(bookId)}`;
 }
 
+export async function generateNoncePair(): Promise<{ rawNonce: string; hashedNonce: string }> {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const rawNonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const encoded = new TextEncoder().encode(rawNonce);
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  const hashedNonce = Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('');
+  return { rawNonce, hashedNonce };
+}
+
+export async function signInWithGoogleIdToken(idToken: string, rawNonce: string) {
+  const { error } = await supabase.auth.signInWithIdToken({
+    provider: 'google',
+    token: idToken,
+    nonce: rawNonce,
+  });
+  if (error) throw error;
+}
+
 export async function signInWithGoogle() {
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',

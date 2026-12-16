@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Eye,
   Globe,
   Instagram,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -13,11 +14,35 @@ import {
   X,
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { GOOGLE_CLIENT_ID } from '../lib/supabase';
 import {
   buildLibraryShareUrl,
+  generateNoncePair,
   signInWithGoogle,
+  signInWithGoogleIdToken,
   signInWithMagicLink,
 } from '../services/cloudSync';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (config: {
+            client_id: string;
+            nonce?: string;
+            callback: (response: { credential?: string }) => void;
+            ux_mode?: 'popup' | 'redirect';
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: Record<string, string | number>
+          ) => void;
+        };
+      };
+    };
+  }
+}
 
 export function AccountModal() {
   const isOpen = useLibraryStore((s) => s.isAccountOpen);
@@ -37,10 +62,13 @@ export function AccountModal() {
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
 
-  // Magic link fallback
+  // Magic link fallback & Google Identity Services button
   const [emailInput, setEmailInput] = useState('');
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
+  const [signingInGoogle, setSigningInGoogle] = useState(false);
+  const [gsiReady, setGsiReady] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (profile) {
@@ -51,6 +79,74 @@ export function AccountModal() {
       setStatusMsg('');
     }
   }, [profile, isOpen]);
+
+  // Mount native Google Identity Services button so Google shows "BiblioNEXO"
+  // directly from biblio.nexoliterario.com without redirecting through supabase.co
+  useEffect(() => {
+    if (!isOpen || profile) return;
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    const mountGsi = async () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return false;
+      try {
+        const { rawNonce, hashedNonce } = await generateNoncePair();
+        if (cancelled || !googleBtnRef.current) return true;
+
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          nonce: hashedNonce,
+          ux_mode: 'popup',
+          callback: async (response) => {
+            if (!response.credential) return;
+            setSigningInGoogle(true);
+            setErrorMsg('');
+            try {
+              await signInWithGoogleIdToken(response.credential, rawNonce);
+            } catch (err) {
+              setErrorMsg(
+                err instanceof Error ? err.message : 'No pudimos completar el ingreso con Google.'
+              );
+            } finally {
+              setSigningInGoogle(false);
+            }
+          },
+        });
+
+        googleBtnRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'rectangular',
+          width: Math.min(340, googleBtnRef.current.clientWidth || 320),
+          locale: 'es',
+        });
+        setGsiReady(true);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    mountGsi().then((ok) => {
+      if (!ok && !cancelled) {
+        let tries = 0;
+        pollTimer = setInterval(async () => {
+          tries++;
+          const mounted = await mountGsi();
+          if (mounted || tries > 20) {
+            if (pollTimer) clearInterval(pollTimer);
+          }
+        }, 250);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearInterval(pollTimer);
+    };
+  }, [isOpen, profile]);
 
   if (!isOpen) return null;
 
@@ -149,31 +245,28 @@ export function AccountModal() {
                 reseñas con otros lectores.
               </p>
 
-              {/* Google OAuth Button */}
-              <button
-                onClick={handleGoogleLogin}
-                className="nexo-btn bg-white text-[#0D0D0F] hover:bg-[#F5D000] w-full py-3 px-4 text-sm flex items-center justify-center gap-2.5 shadow-[4px_4px_0_#0D0D0F]"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-                Continuar con Google (Gmail)
-              </button>
+              {/* Native Google Identity Services Button (shows BiblioNEXO directly!) */}
+              <div className="space-y-2">
+                <div className="w-full min-h-[46px] flex items-center justify-center rounded-[8px] bg-white border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F] p-1">
+                  {signingInGoogle ? (
+                    <div className="flex items-center gap-2 py-2 text-xs font-display font-bold text-[#0D0D0F]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#901D78]" />
+                      Ingresando con Google...
+                    </div>
+                  ) : (
+                    <div ref={googleBtnRef} className="w-full flex justify-center" />
+                  )}
+                </div>
+
+                {!gsiReady && !signingInGoogle && (
+                  <button
+                    onClick={handleGoogleLogin}
+                    className="nexo-btn bg-white text-[#0D0D0F] hover:bg-[#F5D000] w-full py-2.5 px-4 text-xs flex items-center justify-center gap-2"
+                  >
+                    Continuar con Google (alternativo)
+                  </button>
+                )}
+              </div>
 
               <div className="flex items-center gap-3 text-[11px] font-mono-nexo text-[#5A5A66]">
                 <span className="h-[1px] flex-1 bg-[#0D0D0F]/15" />

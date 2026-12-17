@@ -411,3 +411,81 @@ Extraé con precisión los datos en español y devolvé ÚNICAMENTE un JSON vál
 
   return enrichFromCatalogAndGoogle(result, Boolean(backDataUrl), catalog);
 }
+
+/**
+ * Resizes a raw photo file to a crisp high-res JPEG (max 1400px) strictly for temporary
+ * Gemini text transcription (never stored in 3D textures or Supabase Storage).
+ */
+export function prepareHighResTextPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la foto.'));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagen inválida.'));
+      img.onload = () => {
+        const maxDim = 1400;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(ev.target?.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      };
+      img.src = ev.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Dedicated high-accuracy synopsis text scanner powered by Gemini 2.5 Flash
+ * (via our Supabase Edge Function or personal Gemini API key).
+ */
+export async function transcribeSynopsisFromPhoto(
+  file: File,
+  personalApiKey?: string
+): Promise<string> {
+  const textPhotoDataUrl = await prepareHighResTextPhoto(file);
+
+  if (personalApiKey && personalApiKey.trim()) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      personalApiKey.trim()
+    )}`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: 'Transcribí con máxima fidelidad y buena puntuación en español el texto principal de la sinopsis de este libro. Ignorá códigos de barras, ISBN, precios y datos legales. Devolvé únicamente el texto plano de la sinopsis.',
+              },
+              { inline_data: parseInlineImage(textPhotoDataUrl) },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.1 },
+      }),
+    });
+    if (!response.ok) throw new Error(`Gemini error (${response.status})`);
+    const json = await response.json();
+    return (json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  }
+
+  const { data, error } = await supabase.functions.invoke('analyze-book', {
+    body: { mode: 'synopsis', textPhotoDataUrl },
+  });
+
+  if (error) throw new Error(error.message || 'No se pudo transcribir el texto.');
+  if (data?.error) throw new Error(String(data.error));
+  return String(data?.synopsis || '').trim();
+}

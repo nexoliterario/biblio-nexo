@@ -28,6 +28,7 @@ import {
   analyzeBookFacesWithGemini,
   lookupBookByIsbn,
   searchBooksWithNexoPriority,
+  transcribeSynopsisFromPhoto,
   type RecognizedBookMetadata,
 } from '../services/bookRecognition';
 import { findDuplicateBook } from '../services/socialService';
@@ -64,10 +65,10 @@ const FACE_META: Record<
   },
   back: {
     label: 'Contratapa',
-    tag: 'OPCIONAL · SINOPSIS',
-    hint: 'Gemini transcribe la sinopsis en HD',
-    width: 900,
-    height: 1350,
+    tag: 'OPCIONAL · 3D',
+    hint: 'Textura trasera liviana para el modelo 3D',
+    width: 512,
+    height: 768,
   },
 };
 
@@ -154,6 +155,7 @@ export function ScannerModal() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<RecognizedBookMetadata[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isTranscribingSynopsis, setIsTranscribingSynopsis] = useState(false);
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -497,6 +499,29 @@ export function ScannerModal() {
       );
     } finally {
       setIsAnalyzing(false);
+    }
+  };
+
+  const handleTranscribeSynopsisPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsTranscribingSynopsis(true);
+    setAnalysisNote('Transcribiendo sinopsis en alta definición con Gemini...');
+    try {
+      const text = await transcribeSynopsisFromPhoto(file, geminiApiKey);
+      if (text) {
+        setSynopsis(text);
+        setAnalysisNote('¡Sinopsis transcrita limpiamente!');
+      } else {
+        setAnalysisNote('No pudimos leer texto claro en esa foto. Probá acercando un poco más.');
+      }
+    } catch (err) {
+      setAnalysisNote(
+        err instanceof Error ? err.message : 'No se pudo transcribir la sinopsis.'
+      );
+    } finally {
+      setIsTranscribingSynopsis(false);
     }
   };
 
@@ -1433,14 +1458,31 @@ export function ScannerModal() {
                 </div>
 
                 <div>
-                  <label className="font-mono-nexo text-[10px] uppercase text-[#5A5A66] block mb-1">
-                    Sinopsis {backCoverDataUrl ? '(transcrita de la contratapa)' : ''}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
+                      Sinopsis
+                    </label>
+                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[#F5D000] border border-[#0D0D0F] text-[10px] font-display font-bold text-[#0D0D0F] hover:bg-[#E5C200] cursor-pointer">
+                      {isTranscribingSynopsis ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Camera className="w-3 h-3" />
+                      )}
+                      {isTranscribingSynopsis ? 'Leyendo...' : 'Escanear solo texto'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleTranscribeSynopsisPhoto}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                   <textarea
                     rows={4}
                     value={synopsis}
                     onChange={(e) => setSynopsis(e.target.value)}
-                    placeholder="La sinopsis aparecerá acá automáticamente o podés editarla..."
+                    placeholder="La sinopsis aparecerá acá automáticamente o podés escanear solo el texto..."
                     className="w-full rounded-[8px] bg-white border-2 border-[#0D0D0F] px-3 py-2 text-sm text-[#1C1C22] focus:outline-none focus:border-[#901D78] resize-none"
                   />
                 </div>

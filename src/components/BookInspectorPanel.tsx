@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { buildReviewShareUrl } from '../services/cloudSync';
+import { transcribeSynopsisFromPhoto } from '../services/bookRecognition';
 import {
   fetchCommunityReviewsForBook,
   findDuplicateBook,
@@ -62,9 +63,12 @@ export function BookInspectorPanel() {
   const setStoryShareTarget = useLibraryStore((s) => s.setStoryShareTarget);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
   const copyBookToMyShelf = useLibraryStore((s) => s.copyBookToMyShelf);
+  const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
 
   const [copiedReview, setCopiedReview] = useState(false);
   const [copiedToShelf, setCopiedToShelf] = useState(false);
+  const [scanningSynopsis, setScanningSynopsis] = useState(false);
+  const [synopsisScanError, setSynopsisScanError] = useState('');
 
   // Community reviews state
   const [communityReviews, setCommunityReviews] = useState<CommunityReview[]>([]);
@@ -202,6 +206,34 @@ export function BookInspectorPanel() {
   const handleCopyToMyShelf = () => {
     copyBookToMyShelf(book);
     setCopiedToShelf(true);
+  };
+
+  const hasMissingSynopsis =
+    !book.synopsis ||
+    book.synopsis.trim().length < 15 ||
+    /^sinopsis pendiente\.?$/i.test(book.synopsis.trim()) ||
+    /^sin sinopsis cargada\.?$/i.test(book.synopsis.trim());
+
+  const handleScanSynopsisForBook = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setScanningSynopsis(true);
+    setSynopsisScanError('');
+    try {
+      const text = await transcribeSynopsisFromPhoto(file, geminiApiKey);
+      if (text) {
+        updateBook(book.id, { synopsis: text });
+      } else {
+        setSynopsisScanError('No se detectó texto claro. Probá acercando la cámara al párrafo.');
+      }
+    } catch (err) {
+      setSynopsisScanError(
+        err instanceof Error ? err.message : 'No se pudo transcribir la sinopsis.'
+      );
+    } finally {
+      setScanningSynopsis(false);
+    }
   };
 
   return (
@@ -343,25 +375,74 @@ export function BookInspectorPanel() {
 
         {/* Synopsis */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-mono-nexo text-[11px] font-bold text-[#901D78] uppercase tracking-[0.09em]">
               <BookOpen className="w-3.5 h-3.5" />
               Sinopsis
             </div>
-            {book.storeUrl && (
-              <a
-                href={book.storeUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono-nexo text-[10px] font-bold text-[#901D78] hover:underline flex items-center gap-1"
-              >
-                TIENDA NEXO <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
+            <div className="flex items-center gap-2">
+              {!isVisitor && !hasMissingSynopsis && (
+                <label className="font-mono-nexo text-[10px] font-bold text-[#5A5A66] hover:text-[#901D78] flex items-center gap-1 cursor-pointer">
+                  {scanningSynopsis ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Camera className="w-3 h-3" />
+                  )}
+                  Re-escanear
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleScanSynopsisForBook}
+                    className="hidden"
+                  />
+                </label>
+              )}
+              {book.storeUrl && (
+                <a
+                  href={book.storeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono-nexo text-[10px] font-bold text-[#901D78] hover:underline flex items-center gap-1"
+                >
+                  TIENDA NEXO <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
           </div>
-          <p className="text-sm text-[#1C1C22] leading-relaxed whitespace-pre-line bg-white rounded-[10px] p-3.5 border-2 border-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F]">
-            {book.synopsis || 'Sin sinopsis cargada.'}
-          </p>
+
+          {synopsisScanError && (
+            <p className="text-xs text-red-700 bg-red-50 border border-red-700 rounded-[8px] px-3 py-1.5">
+              {synopsisScanError}
+            </p>
+          )}
+
+          {hasMissingSynopsis && !isVisitor ? (
+            <div className="bg-white rounded-[10px] p-4 border-2 border-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F] space-y-2.5 text-center">
+              <p className="text-xs text-[#5A5A66]">
+                Este libro todavía no tiene sinopsis cargada.
+              </p>
+              <label className="nexo-btn nexo-btn-yellow w-full py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                {scanningSynopsis ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                {scanningSynopsis ? 'Transcribiendo con Gemini...' : 'Cargar sinopsis (escanear texto)'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleScanSynopsisForBook}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          ) : (
+            <p className="text-sm text-[#1C1C22] leading-relaxed whitespace-pre-line bg-white rounded-[10px] p-3.5 border-2 border-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F]">
+              {book.synopsis || 'Sin sinopsis cargada.'}
+            </p>
+          )}
         </div>
 
         {/* Community Reviews Section RIGHT BELOW SYNOPSIS */}

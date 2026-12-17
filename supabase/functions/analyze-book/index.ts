@@ -30,11 +30,58 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json();
-    const { frontDataUrl, spineDataUrl, backDataUrl } = body as {
+    const { mode, textPhotoDataUrl, frontDataUrl, spineDataUrl, backDataUrl } = body as {
+      mode?: string;
+      textPhotoDataUrl?: string;
       frontDataUrl?: string;
       spineDataUrl?: string;
       backDataUrl?: string;
     };
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+
+    // Dedicated high-accuracy text-only synopsis transcription mode
+    if (mode === "synopsis" && textPhotoDataUrl) {
+      const synRes = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Transcribí con máxima fidelidad y buena puntuación en español el texto principal de la sinopsis de este libro (puede ser contratapa o solapa).
+Ignorá códigos de barras, ISBN, precios, sellos, redes sociales, datos legales o biografías cortas salvo que sean parte del texto principal.
+Devolvé ÚNICAMENTE un JSON válido: { "synopsis": "texto transcrito limpio" }`,
+                },
+                { inline_data: parseInlineImage(textPhotoDataUrl) },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+          },
+        }),
+      });
+
+      if (!synRes.ok) {
+        const errText = await synRes.text();
+        return new Response(
+          JSON.stringify({ error: `Gemini error (${synRes.status}): ${errText.slice(0, 200)}` }),
+          { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+        );
+      }
+
+      const synJson = await synRes.json();
+      const synRaw: string = synJson?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      return new Response(synRaw, {
+        status: 200,
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
 
     if (!frontDataUrl && !spineDataUrl && !backDataUrl) {
       return new Response(
@@ -73,10 +120,6 @@ Analizá cuidadosamente estas imágenes de un mismo libro (portada, lomo y/o con
       parts.push({ text: "Imagen — CONTRATAPA (transcribí limpiamente la sinopsis):" });
       parts.push({ inline_data: parseInlineImage(backDataUrl) });
     }
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
 
     const geminiRes = await fetch(endpoint, {
       method: "POST",

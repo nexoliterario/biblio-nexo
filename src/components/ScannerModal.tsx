@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Barcode,
   BookOpen,
   Camera,
   Check,
@@ -23,12 +24,14 @@ import {
   type Point2D,
 } from '../utils/perspectiveWarp';
 import {
+  analyzeBookFacesWithEdgeFunction,
   analyzeBookFacesWithGemini,
-  analyzeBookFacesWithLocalOcr,
+  lookupBookByIsbn,
   searchBooksWithNexoPriority,
   type RecognizedBookMetadata,
 } from '../services/bookRecognition';
 import { findDuplicateBook } from '../services/socialService';
+import { IsbnBarcodeReader } from './IsbnBarcodeReader';
 
 type Step = 'capture' | 'crop' | 'details';
 type BookFace = 'front' | 'spine' | 'back';
@@ -115,8 +118,10 @@ export function ScannerModal() {
   const [spineDataUrl, setSpineDataUrl] = useState('');
   const [backCoverDataUrl, setBackCoverDataUrl] = useState('');
 
-  // Live camera
+  // Live camera & ISBN barcode reader
   const [cameraActive, setCameraActive] = useState(false);
+  const [isbnScannerActive, setIsbnScannerActive] = useState(false);
+  const [isbnStatusMsg, setIsbnStatusMsg] = useState('');
   const [cameraError, setCameraError] = useState('');
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -214,6 +219,8 @@ export function ScannerModal() {
     setSearchQuery('');
     setSearchResults([]);
     setCameraError('');
+    setIsbnScannerActive(false);
+    setIsbnStatusMsg('');
     setNexoId(undefined);
     setIsNexoEdition(false);
     setStoreUrl(undefined);
@@ -376,18 +383,52 @@ export function ScannerModal() {
     setStep('capture');
   };
 
+  const handleIsbnDetected = async (detectedIsbn: string) => {
+    setIsbnScannerActive(false);
+    setIsbn(detectedIsbn);
+    setIsbnStatusMsg(`Código ISBN ${detectedIsbn} detectado · Buscando libro...`);
+    setIsSearching(true);
+    try {
+      const found = await lookupBookByIsbn(detectedIsbn, nexoCatalog);
+      if (found) {
+        setTitle(found.title);
+        setAuthor(found.author);
+        if (found.publisher) setPublisher(found.publisher);
+        if (found.synopsis) setSynopsis(found.synopsis);
+        if (found.pageCount) setPageCount(found.pageCount);
+        if (found.isNexoEdition) {
+          setIsNexoEdition(true);
+          setNexoId(found.nexoId);
+          setStoreUrl(found.storeUrl);
+        }
+        setIsbnStatusMsg(`✓ ISBN ${detectedIsbn}: "${found.title}" (${found.pageCount} págs.)`);
+        if (coverDataUrl) {
+          setStep('details');
+        }
+      } else {
+        setIsbnStatusMsg(
+          `ISBN ${detectedIsbn} leído, pero no figura en Google Books. Escaneá portada y contratapa para leerlo con Gemini IA.`
+        );
+      }
+    } catch {
+      setIsbnStatusMsg(`ISBN ${detectedIsbn} leído. Podés completar los datos escaneando la tapa.`);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
   const handleAnalyzeAllFaces = async () => {
     if (!coverDataUrl) return;
     setStep('details');
     setIsAnalyzing(true);
-    setAnalysisProgress(10);
+    setAnalysisProgress(25);
 
     try {
       let meta: RecognizedBookMetadata;
 
       if (geminiApiKey.trim()) {
         setAnalysisNote('Analizando portada, lomo y contratapa con Gemini 2.5 Flash...');
-        setAnalysisProgress(45);
+        setAnalysisProgress(55);
         meta = await analyzeBookFacesWithGemini({
           frontDataUrl: coverDataUrl,
           spineDataUrl: spineDataUrl || undefined,
@@ -395,27 +436,26 @@ export function ScannerModal() {
           apiKey: geminiApiKey,
           catalog: nexoCatalog,
         });
-        setAnalysisProgress(100);
       } else {
-        setAnalysisNote('Analizando tus fotos con OCR local gratuito en español...');
-        meta = await analyzeBookFacesWithLocalOcr({
+        setAnalysisNote('Analizando fotos con Gemini 2.5 Flash (IA de BiblioNexo)...');
+        setAnalysisProgress(55);
+        meta = await analyzeBookFacesWithEdgeFunction({
           frontDataUrl: coverDataUrl,
           spineDataUrl: spineDataUrl || undefined,
           backDataUrl: backCoverDataUrl || undefined,
           catalog: nexoCatalog,
-          onProgress: (status, pct) => {
-            setAnalysisNote(status);
-            setAnalysisProgress(pct);
-          },
         });
       }
+      setAnalysisProgress(100);
 
-      if (meta.title) setTitle(meta.title);
-      if (meta.author) setAuthor(meta.author);
+      // Don't overwrite verified ISBN title/author if already scanned by barcode
+      if (meta.title && !title.trim()) setTitle(meta.title);
+      else if (meta.title && !isbn) setTitle(meta.title);
+      if (meta.author && (!author.trim() || !isbn)) setAuthor(meta.author);
       if (meta.publisher) setPublisher(meta.publisher);
-      if (meta.synopsis) setSynopsis(meta.synopsis);
-      if (meta.pageCount) setPageCount(meta.pageCount);
-      if (meta.isbn) setIsbn(meta.isbn);
+      if (meta.synopsis && (backCoverDataUrl || !synopsis.trim())) setSynopsis(meta.synopsis);
+      if (meta.pageCount && !isbn) setPageCount(meta.pageCount);
+      if (meta.isbn && !isbn) setIsbn(meta.isbn);
       if (meta.spineColor) setSpineColor(meta.spineColor);
       if (meta.accentColor) setAccentColor(meta.accentColor);
       if (meta.textColor) setTextColor(meta.textColor);
@@ -426,19 +466,19 @@ export function ScannerModal() {
         setStoreUrl(meta.storeUrl);
         setAnalysisNote('¡Libro reconocido del Catálogo Oficial de Nexo Editorial!');
       } else if (backCoverDataUrl && meta.synopsis) {
-        setAnalysisNote('¡Sinopsis transcrita de la contratapa y datos listos para revisar!');
+        setAnalysisNote('¡Sinopsis transcrita con Gemini IA y datos listos para revisar!');
       } else if (meta.title) {
-        setAnalysisNote('Datos detectados automáticamente. Revisalos o ajustalos antes de guardar.');
+        setAnalysisNote('¡Libro reconocido con Gemini 2.5 Flash!');
       } else {
         setAnalysisNote(
-          'Texturas 3D listas. Buscá el título abajo para autocompletar los datos del catálogo.'
+          'Texturas 3D listas. Buscá el título o escaneá el código de barras ISBN abajo.'
         );
       }
     } catch (err) {
       setAnalysisNote(
         err instanceof Error
-          ? `No se pudo completar el análisis automático: ${err.message}. Buscalo abajo en el catálogo.`
-          : 'No se pudo completar el análisis automático. Buscalo abajo en el catálogo.'
+          ? `${err.message} — Podés usar el escáner de código de barras ISBN o buscar el título abajo.`
+          : 'No se pudo analizar automáticamente. Probá con el código de barras ISBN o el buscador.'
       );
     } finally {
       setIsAnalyzing(false);
@@ -576,10 +616,15 @@ export function ScannerModal() {
           </button>
         </div>
 
-        {/* STEP 1: CAPTURE HUB OR LIVE SLOWREAD VIEWFINDER */}
+        {/* STEP 1: CAPTURE HUB OR LIVE SLOWREAD VIEWFINDER OR ISBN BARCODE */}
         {step === 'capture' && (
           <div className="p-4 sm:p-6 space-y-5">
-            {cameraActive ? (
+            {isbnScannerActive ? (
+              <IsbnBarcodeReader
+                onDetected={handleIsbnDetected}
+                onCancel={() => setIsbnScannerActive(false)}
+              />
+            ) : cameraActive ? (
               <div className="space-y-3">
                 <div className="relative rounded-[12px] overflow-hidden bg-[#0D0D0F] aspect-[3/4] max-h-[56dvh] mx-auto border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F]">
                   <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
@@ -708,10 +753,35 @@ export function ScannerModal() {
               </div>
             ) : (
               <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border-2 border-[#0D0D0F] rounded-[10px] p-3">
+                  <div className="text-xs text-[#1C1C22]">
+                    <p className="font-display font-bold text-sm text-[#0D0D0F]">
+                      ¿Tiene código de barras ISBN atrás?
+                    </p>
+                    <p className="text-[#5A5A66]">
+                      Escanealo en 1 segundo para traer título, autor, páginas y sinopsis exactos.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsbnScannerActive(true)}
+                    className="nexo-btn nexo-btn-dark px-3.5 py-2 text-xs flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <Barcode className="w-4 h-4 text-[#F5D000]" />
+                    Escanear ISBN
+                  </button>
+                </div>
+
+                {isbnStatusMsg && (
+                  <div className="text-xs font-medium text-[#0D0D0F] bg-[#F5D000]/25 border-2 border-[#0D0D0F] rounded-[8px] px-3.5 py-2">
+                    {isbnStatusMsg}
+                  </div>
+                )}
+
                 <p className="text-xs sm:text-sm text-[#1C1C22] leading-relaxed">
                   Escaneá la <strong className="text-[#901D78]">Portada</strong> y sumá
                   opcionalmente el <strong>Lomo real</strong> (con guía vertical ajustable tipo
-                  SlowRead) y la <strong>Contratapa</strong> (transcribe la sinopsis).
+                  SlowRead) y la <strong>Contratapa</strong> (Gemini IA transcribe la sinopsis).
                 </p>
 
                 {/* 3 Face Slots */}
@@ -805,23 +875,7 @@ export function ScannerModal() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t-2 border-[#0D0D0F]/15">
                   <div className="flex items-center gap-2 text-xs text-[#5A5A66]">
                     <Sparkles className="w-4 h-4 text-[#901D78] shrink-0" />
-                    <span>
-                      {geminiApiKey
-                        ? 'Motor activo: Gemini 2.5 Flash (multi-foto).'
-                        : 'Motor activo: OCR en español gratuito (sin API key).'}
-                    </span>
-                    {!geminiApiKey && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleClose();
-                          setSettingsOpen(true, 'settings');
-                        }}
-                        className="font-display font-bold text-[#901D78] hover:underline cursor-pointer"
-                      >
-                        Usar Gemini
-                      </button>
-                    )}
+                    <span>Motor activo: Gemini 2.5 Flash IA + Escáner de código de barras ISBN.</span>
                   </div>
 
                   <button

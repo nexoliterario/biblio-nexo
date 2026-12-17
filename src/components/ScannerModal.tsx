@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -6,7 +6,9 @@ import {
   Check,
   Crop,
   Loader2,
+  Move,
   RotateCcw,
+  RotateCw,
   Search,
   Sparkles,
   Upload,
@@ -14,7 +16,12 @@ import {
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import type { BookDisplayMode } from '../types/book';
-import { warpBookCover, type Point2D } from '../utils/perspectiveWarp';
+import {
+  buildFrameCorners,
+  rotateDataUrl90,
+  warpBookCover,
+  type Point2D,
+} from '../utils/perspectiveWarp';
 import {
   analyzeBookFacesWithGemini,
   analyzeBookFacesWithLocalOcr,
@@ -24,19 +31,13 @@ import {
 
 type Step = 'capture' | 'crop' | 'details';
 type BookFace = 'front' | 'spine' | 'back';
+type CropMode = 'frame' | 'corners';
 
 const COVER_CORNERS: [Point2D, Point2D, Point2D, Point2D] = [
   { x: 0.14, y: 0.08 },
   { x: 0.86, y: 0.08 },
   { x: 0.86, y: 0.92 },
   { x: 0.14, y: 0.92 },
-];
-
-const SPINE_CORNERS: [Point2D, Point2D, Point2D, Point2D] = [
-  { x: 0.37, y: 0.06 },
-  { x: 0.63, y: 0.06 },
-  { x: 0.63, y: 0.94 },
-  { x: 0.37, y: 0.94 },
 ];
 
 const FACE_META: Record<
@@ -52,8 +53,8 @@ const FACE_META: Record<
   },
   spine: {
     label: 'Lomo real',
-    tag: 'OPCIONAL · 3D',
-    hint: 'Tu lomo físico real en el estante',
+    tag: 'ESTILO SLOWREAD',
+    hint: 'Alineá el lomo en la guía vertical',
     width: 180,
     height: 768,
   },
@@ -68,16 +69,43 @@ const FACE_META: Record<
 
 export function ScannerModal() {
   const isOpen = useLibraryStore((s) => s.isScannerOpen);
+  const spineEditBookId = useLibraryStore((s) => s.spineEditBookId);
+  const books = useLibraryStore((s) => s.books);
   const setOpen = useLibraryStore((s) => s.setScannerOpen);
   const addBook = useLibraryStore((s) => s.addBook);
+  const updateBook = useLibraryStore((s) => s.updateBook);
   const nexoCatalog = useLibraryStore((s) => s.nexoCatalog);
   const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
   const setSettingsOpen = useLibraryStore((s) => s.setSettingsOpen);
 
+  const editingBook = useMemo(
+    () => (spineEditBookId ? books.find((b) => b.id === spineEditBookId) || null : null),
+    [spineEditBookId, books]
+  );
+
   const [step, setStep] = useState<Step>('capture');
   const [activeFace, setActiveFace] = useState<BookFace>('front');
   const [rawImageUrl, setRawImageUrl] = useState<string | null>(null);
-  const [corners, setCorners] = useState<[Point2D, Point2D, Point2D, Point2D]>(COVER_CORNERS);
+  const [imgAspect, setImgAspect] = useState(0.75);
+
+  // SlowRead-style viewfinder & simple 1-thumb frame crop state
+  const [spineSlotWidth, setSpineSlotWidth] = useState(0.24); // 12%..44% of camera width
+  const [cropMode, setCropMode] = useState<CropMode>('frame');
+  const [frameCenterX, setFrameCenterX] = useState(0.5);
+  const [frameCenterY, setFrameCenterY] = useState(0.5);
+  const [frameWidth, setFrameWidth] = useState(0.24);
+  const [frameHeight, setFrameHeight] = useState(0.86);
+  const [frameAngle, setFrameAngle] = useState(0);
+  const [draggingFrame, setDraggingFrame] = useState<{
+    startX: number;
+    startY: number;
+    origCX: number;
+    origCY: number;
+  } | null>(null);
+
+  // 4-corner perspective state + Magnifier Loupe
+  const [manualCorners, setManualCorners] =
+    useState<[Point2D, Point2D, Point2D, Point2D]>(COVER_CORNERS);
   const [draggingCorner, setDraggingCorner] = useState<number | null>(null);
 
   // Rectified 3-face textures
@@ -126,17 +154,46 @@ export function ScannerModal() {
     setCameraActive(false);
   };
 
+  // Auto-open Spine viewfinder when launched from BookInspectorPanel ("Escanear lomo físico real")
+  useEffect(() => {
+    if (isOpen && spineEditBookId) {
+      setActiveFace('spine');
+      setStep('capture');
+    }
+  }, [isOpen, spineEditBookId]);
+
   useEffect(() => {
     if (!isOpen) stopCamera();
     return () => stopCamera();
   }, [isOpen]);
+
+  const activeCorners = useMemo<[Point2D, Point2D, Point2D, Point2D]>(() => {
+    if (cropMode === 'corners') return manualCorners;
+    return buildFrameCorners({
+      centerX: frameCenterX,
+      centerY: frameCenterY,
+      width: frameWidth,
+      height: frameHeight,
+      angleDeg: frameAngle,
+      aspectRatio: imgAspect,
+    });
+  }, [
+    cropMode,
+    manualCorners,
+    frameCenterX,
+    frameCenterY,
+    frameWidth,
+    frameHeight,
+    frameAngle,
+    imgAspect,
+  ]);
 
   const resetForm = () => {
     stopCamera();
     setStep('capture');
     setActiveFace('front');
     setRawImageUrl(null);
-    setCorners(COVER_CORNERS);
+    setManualCorners(COVER_CORNERS);
     setCoverDataUrl('');
     setSpineDataUrl('');
     setBackCoverDataUrl('');
@@ -165,12 +222,43 @@ export function ScannerModal() {
     setOpen(false);
   };
 
+  const prepareCropForImage = (face: BookFace, dataUrl: string, customSlotW?: number) => {
+    setActiveFace(face);
+    setRawImageUrl(dataUrl);
+    setFrameCenterX(0.5);
+    setFrameCenterY(0.5);
+    setFrameAngle(0);
+
+    if (face === 'spine') {
+      const w = customSlotW ?? spineSlotWidth;
+      setCropMode('frame');
+      setFrameWidth(w);
+      setFrameHeight(0.88);
+      setManualCorners([
+        { x: 0.5 - w / 2, y: 0.06 },
+        { x: 0.5 + w / 2, y: 0.06 },
+        { x: 0.5 + w / 2, y: 0.94 },
+        { x: 0.5 - w / 2, y: 0.94 },
+      ]);
+    } else {
+      setCropMode('frame');
+      setFrameWidth(0.72);
+      setFrameHeight(0.84);
+      setManualCorners(COVER_CORNERS);
+    }
+    setStep('crop');
+  };
+
   const startCameraForFace = async (face: BookFace) => {
     setActiveFace(face);
     setCameraError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 1920 },
+        },
         audio: false,
       });
       streamRef.current = stream;
@@ -183,7 +271,7 @@ export function ScannerModal() {
       });
     } catch {
       setCameraError(
-        'No pudimos acceder a la cámara en vivo. Usá "Subir foto" para abrir la cámara nativa o galería.'
+        'No pudimos acceder a la cámara en vivo. Usá "Foto" para abrir la cámara nativa o galería.'
       );
     }
   };
@@ -199,9 +287,7 @@ export function ScannerModal() {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     stopCamera();
-    setRawImageUrl(dataUrl);
-    setCorners(activeFace === 'spine' ? SPINE_CORNERS : COVER_CORNERS);
-    setStep('crop');
+    prepareCropForImage(activeFace, dataUrl, activeFace === 'spine' ? spineSlotWidth : undefined);
   };
 
   const handleFileUploadForFace = (face: BookFace, e: React.ChangeEvent<HTMLInputElement>) => {
@@ -213,25 +299,44 @@ export function ScannerModal() {
       const result = ev.target?.result as string;
       if (result) {
         stopCamera();
-        setActiveFace(face);
-        setRawImageUrl(result);
-        setCorners(face === 'spine' ? SPINE_CORNERS : COVER_CORNERS);
-        setStep('crop');
+        prepareCropForImage(face, result);
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (draggingCorner === null || !cropContainerRef.current) return;
+  const handleRotateRaw90 = async () => {
+    if (!rawImageUrl) return;
+    const rotated = await rotateDataUrl90(rawImageUrl, true);
+    setRawImageUrl(rotated);
+  };
+
+  const handleSwitchCropMode = (nextMode: CropMode) => {
+    if (nextMode === 'corners' && cropMode === 'frame') {
+      // Seed the 4 corners from the current simple frame so there's zero jump!
+      setManualCorners(activeCorners);
+    }
+    setCropMode(nextMode);
+  };
+
+  const handleCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!cropContainerRef.current) return;
     const rect = cropContainerRef.current.getBoundingClientRect();
-    const x = Math.max(0.01, Math.min(0.99, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0.01, Math.min(0.99, (e.clientY - rect.top) / rect.height));
-    setCorners((prev) => {
-      const next = [...prev] as [Point2D, Point2D, Point2D, Point2D];
-      next[draggingCorner] = { x, y };
-      return next;
-    });
+
+    if (draggingCorner !== null && cropMode === 'corners') {
+      const x = Math.max(0.01, Math.min(0.99, (e.clientX - rect.left) / rect.width));
+      const y = Math.max(0.01, Math.min(0.99, (e.clientY - rect.top) / rect.height));
+      setManualCorners((prev) => {
+        const next = [...prev] as [Point2D, Point2D, Point2D, Point2D];
+        next[draggingCorner] = { x, y };
+        return next;
+      });
+    } else if (draggingFrame && cropMode === 'frame') {
+      const dx = (e.clientX - draggingFrame.startX) / rect.width;
+      const dy = (e.clientY - draggingFrame.startY) / rect.height;
+      setFrameCenterX(Math.max(0.08, Math.min(0.92, draggingFrame.origCX + dx)));
+      setFrameCenterY(Math.max(0.08, Math.min(0.92, draggingFrame.origCY + dy)));
+    }
   };
 
   const handleConfirmCrop = () => {
@@ -239,10 +344,20 @@ export function ScannerModal() {
     const spec = FACE_META[activeFace];
     const { dataUrl, palette } = warpBookCover(
       rawImgRef.current,
-      corners,
+      activeCorners,
       spec.width,
       spec.height
     );
+
+    // Quick-edit mode: updating real spine of an already-saved book!
+    if (editingBook && activeFace === 'spine') {
+      updateBook(editingBook.id, {
+        spineDataUrl: dataUrl,
+        displayMode: 'spine',
+      });
+      handleClose();
+      return;
+    }
 
     if (activeFace === 'front') {
       setCoverDataUrl(dataUrl);
@@ -399,20 +514,28 @@ export function ScannerModal() {
 
   if (!isOpen) return null;
 
+  // Viewfinder mask side percentages for SlowRead-style spine cutout
+  const maskSidePct = activeFace === 'spine' ? ((1 - spineSlotWidth) / 2) * 100 : 12;
+  const maskTopPct = activeFace === 'spine' ? 6 : 10;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-2.5 sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/80 backdrop-blur-sm p-2.5 sm:p-5">
       <div className="w-full max-w-3xl max-h-[94dvh] overflow-y-auto nexo-card-cream text-[#1C1C22]">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 bg-[#901D78] nexo-chevron-bg text-white border-b-2 border-[#0D0D0F]">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[4px] bg-[#0D0D0F] font-mono-nexo text-[10px] uppercase tracking-[0.09em] mb-1">
               <span className="w-1.5 h-1.5 rounded-full bg-[#F5D000]" />
-              {step === 'capture' && 'PASO 1 DE 3 · ESCANEAR PORTADA, LOMO Y CONTRATAPA'}
-              {step === 'crop' && `PASO 2 DE 3 · RECORTAR ${FACE_META[activeFace].label.toUpperCase()}`}
-              {step === 'details' && 'PASO 3 DE 3 · DATOS, SINOPSIS Y MODELO 3D'}
+              {editingBook
+                ? `LOMO REAL · ${editingBook.title.toUpperCase()}`
+                : step === 'capture'
+                ? 'PASO 1 DE 3 · ESCANEAR PORTADA, LOMO Y CONTRATAPA'
+                : step === 'crop'
+                ? `PASO 2 DE 3 · ENCUADRAR ${FACE_META[activeFace].label.toUpperCase()}`
+                : 'PASO 3 DE 3 · DATOS, SINOPSIS Y MODELO 3D'}
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-tight leading-none">
-              Escáner 3D de libro físico
+              {editingBook ? 'Escanear lomo físico' : 'Escáner 3D de libro físico'}
             </h2>
           </div>
           <button
@@ -423,22 +546,77 @@ export function ScannerModal() {
           </button>
         </div>
 
-        {/* STEP 1: 3-FACE CAPTURE HUB */}
+        {/* STEP 1: CAPTURE HUB OR LIVE SLOWREAD VIEWFINDER */}
         {step === 'capture' && (
           <div className="p-4 sm:p-6 space-y-5">
             {cameraActive ? (
-              <div className="relative rounded-[12px] overflow-hidden bg-[#0D0D0F] aspect-[3/4] max-h-[56dvh] mx-auto border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F]">
-                <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-                <div
-                  className={`absolute border-2 border-dashed border-[#F5D000] rounded-lg pointer-events-none flex items-end justify-center pb-3 ${
-                    activeFace === 'spine' ? 'inset-y-6 inset-x-[32%]' : 'inset-7'
-                  }`}
-                >
-                  <span className="font-mono-nexo text-[10px] bg-[#0D0D0F]/90 text-[#F5D000] px-2.5 py-1 rounded-[4px] text-center">
-                    ENCUADRÁ {FACE_META[activeFace].label.toUpperCase()}
-                  </span>
+              <div className="space-y-3">
+                <div className="relative rounded-[12px] overflow-hidden bg-[#0D0D0F] aspect-[3/4] max-h-[56dvh] mx-auto border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F]">
+                  <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+
+                  {/* SlowRead-style darkened cutout viewfinder mask */}
+                  <div
+                    className="absolute inset-x-0 top-0 bg-black/60 pointer-events-none"
+                    style={{ height: `${maskTopPct}%` }}
+                  />
+                  <div
+                    className="absolute inset-x-0 bottom-0 bg-black/60 pointer-events-none"
+                    style={{ height: `${maskTopPct}%` }}
+                  />
+                  <div
+                    className="absolute left-0 bg-black/60 pointer-events-none"
+                    style={{
+                      top: `${maskTopPct}%`,
+                      bottom: `${maskTopPct}%`,
+                      width: `${maskSidePct}%`,
+                    }}
+                  />
+                  <div
+                    className="absolute right-0 bg-black/60 pointer-events-none"
+                    style={{
+                      top: `${maskTopPct}%`,
+                      bottom: `${maskTopPct}%`,
+                      width: `${maskSidePct}%`,
+                    }}
+                  />
+
+                  {/* Crisp glowing yellow cutout frame */}
+                  <div
+                    className="absolute border-2 border-[#F5D000] rounded-[6px] pointer-events-none shadow-[0_0_0_1px_rgba(0,0,0,0.6)] flex items-end justify-center pb-2"
+                    style={{
+                      top: `${maskTopPct}%`,
+                      bottom: `${maskTopPct}%`,
+                      left: `${maskSidePct}%`,
+                      right: `${maskSidePct}%`,
+                    }}
+                  >
+                    <span className="font-mono-nexo text-[9px] bg-[#0D0D0F]/90 text-[#F5D000] px-2 py-0.5 rounded-[3px] whitespace-nowrap">
+                      ALINEÁ {FACE_META[activeFace].label.toUpperCase()} AQUÍ
+                    </span>
+                  </div>
                 </div>
-                <div className="absolute bottom-4 inset-x-0 flex justify-center gap-3">
+
+                {/* Live Spine Width Slider (just like SlowRead!) */}
+                {activeFace === 'spine' && (
+                  <div className="max-w-xs mx-auto bg-white rounded-[10px] border-2 border-[#0D0D0F] px-3.5 py-2 space-y-1">
+                    <div className="flex items-center justify-between font-mono-nexo text-[10px] text-[#5A5A66]">
+                      <span>LOMO FINO</span>
+                      <span className="text-[#901D78] font-bold">ANCHO DEL MARCO</span>
+                      <span>GRUESO</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.12}
+                      max={0.44}
+                      step={0.02}
+                      value={spineSlotWidth}
+                      onChange={(e) => setSpineSlotWidth(Number(e.target.value))}
+                      className="w-full accent-[#901D78] cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                <div className="flex justify-center gap-3">
                   <button
                     onClick={stopCamera}
                     className="nexo-btn bg-white text-[#0D0D0F] px-4 py-2 text-xs"
@@ -447,19 +625,63 @@ export function ScannerModal() {
                   </button>
                   <button
                     onClick={captureFromVideo}
-                    className="nexo-btn nexo-btn-yellow px-5 py-2 text-sm flex items-center gap-2"
+                    className="nexo-btn nexo-btn-yellow px-6 py-2.5 text-sm flex items-center gap-2"
                   >
                     <Camera className="w-4 h-4" />
                     Capturar {FACE_META[activeFace].label}
                   </button>
                 </div>
               </div>
+            ) : editingBook ? (
+              /* Quick 1-step Spine Scanner for an existing book */
+              <div className="space-y-4">
+                <p className="text-sm text-[#1C1C22]">
+                  Sacale una foto vertical al lomo físico de{' '}
+                  <strong className="text-[#901D78]">{editingBook.title}</strong> alineándolo dentro
+                  de la guía. Se aplicará al instante en tu estantería 3D.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => startCameraForFace('spine')}
+                    className="nexo-card-dark p-6 text-left flex flex-col gap-2 cursor-pointer hover:-translate-y-0.5 transition"
+                  >
+                    <Camera className="w-7 h-7 text-[#F5D000]" />
+                    <span className="font-display text-lg font-bold text-white">
+                      Cámara con guía vertical
+                    </span>
+                    <span className="text-xs text-white/75">
+                      Ajustá el grosor del marco y capturá en 1 toque.
+                    </span>
+                  </button>
+                  <label className="nexo-card p-6 text-left flex flex-col gap-2 cursor-pointer hover:-translate-y-0.5 transition">
+                    <Upload className="w-7 h-7 text-[#901D78]" />
+                    <span className="font-display text-lg font-bold text-[#0D0D0F]">
+                      Subir foto del lomo
+                    </span>
+                    <span className="text-xs text-[#5A5A66]">
+                      Desde tu galería o cámara nativa (podés rotarla 90°).
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleFileUploadForFace('spine', e)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {cameraError && (
+                  <p className="text-xs font-medium text-[#901D78] bg-[#F7EAF4] border-2 border-[#901D78] rounded-[8px] px-4 py-2.5">
+                    {cameraError}
+                  </p>
+                )}
+              </div>
             ) : (
               <>
                 <p className="text-xs sm:text-sm text-[#1C1C22] leading-relaxed">
                   Escaneá la <strong className="text-[#901D78]">Portada</strong> y sumá
-                  opcionalmente el <strong>Lomo</strong> (para verlo real en tu estante 3D) y la{' '}
-                  <strong>Contratapa</strong> (transcribe automáticamente la sinopsis y lee el ISBN).
+                  opcionalmente el <strong>Lomo real</strong> (con guía vertical ajustable tipo
+                  SlowRead) y la <strong>Contratapa</strong> (transcribe la sinopsis).
                 </p>
 
                 {/* 3 Face Slots */}
@@ -482,6 +704,8 @@ export function ScannerModal() {
                               className={`font-mono-nexo text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-[3px] ${
                                 face === 'front'
                                   ? 'bg-[#901D78] text-white'
+                                  : face === 'spine'
+                                  ? 'bg-[#F5D000] text-[#0D0D0F]'
                                   : 'bg-[#EAE5D7] text-[#1C1C22]'
                               }`}
                             >
@@ -548,7 +772,6 @@ export function ScannerModal() {
                   </p>
                 )}
 
-                {/* Engine status + Continue CTA */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t-2 border-[#0D0D0F]/15">
                   <div className="flex items-center gap-2 text-xs text-[#5A5A66]">
                     <Sparkles className="w-4 h-4 text-[#901D78] shrink-0" />
@@ -562,7 +785,7 @@ export function ScannerModal() {
                         type="button"
                         onClick={() => {
                           handleClose();
-                          setSettingsOpen(true);
+                          setSettingsOpen(true, 'settings');
                         }}
                         className="font-display font-bold text-[#901D78] hover:underline cursor-pointer"
                       >
@@ -590,61 +813,210 @@ export function ScannerModal() {
           </div>
         )}
 
-        {/* STEP 2: 4-CORNER PERSPECTIVE CROP */}
+        {/* STEP 2: SLOWREAD-STYLE 1-THUMB FRAME CROPPER + OPTIONAL 4-CORNER WITH LOUPE */}
         {step === 'crop' && rawImageUrl && (
-          <div className="p-4 sm:p-6 space-y-4">
-            <p className="text-sm text-[#1C1C22]">
-              Arrastrá las <strong className="text-[#901D78]">4 esquinas amarillas</strong> sobre
-              los bordes de <strong>{FACE_META[activeFace].label}</strong> para enderezar la
-              perspectiva.
-            </p>
+          <div className="p-4 sm:p-5 space-y-4">
+            {/* Mode Switcher + Rotate 90° */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCropMode('frame')}
+                  className={`px-3 py-1.5 rounded-[6px] text-xs font-display font-bold border-2 border-[#0D0D0F] flex items-center gap-1.5 cursor-pointer ${
+                    cropMode === 'frame'
+                      ? 'bg-[#0D0D0F] text-[#F5D000]'
+                      : 'bg-white text-[#1C1C22]'
+                  }`}
+                >
+                  <Move className="w-3.5 h-3.5" />
+                  Marco fácil (1 dedo)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCropMode('corners')}
+                  className={`px-3 py-1.5 rounded-[6px] text-xs font-display font-bold border-2 border-[#0D0D0F] flex items-center gap-1.5 cursor-pointer ${
+                    cropMode === 'corners'
+                      ? 'bg-[#0D0D0F] text-[#F5D000]'
+                      : 'bg-white text-[#1C1C22]'
+                  }`}
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  4 esquinas
+                </button>
+              </div>
 
+              <button
+                type="button"
+                onClick={handleRotateRaw90}
+                className="nexo-btn bg-white text-[#0D0D0F] hover:bg-[#F5D000] px-3 py-1.5 text-xs flex items-center gap-1.5"
+                title="Rotar foto 90° si la sacaste horizontal"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                Rotar 90°
+              </button>
+            </div>
+
+            {/* Interactive Image Canvas */}
             <div
               ref={cropContainerRef}
-              onPointerMove={handlePointerMove}
-              onPointerUp={() => setDraggingCorner(null)}
-              onPointerLeave={() => setDraggingCorner(null)}
-              className="relative mx-auto w-fit max-w-full select-none touch-none rounded-[10px] overflow-hidden border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F] bg-[#0D0D0F]"
+              onPointerMove={handleCropPointerMove}
+              onPointerUp={() => {
+                setDraggingCorner(null);
+                setDraggingFrame(null);
+              }}
+              onPointerLeave={() => {
+                setDraggingCorner(null);
+                setDraggingFrame(null);
+              }}
+              onPointerDown={(e) => {
+                if (cropMode !== 'frame') return;
+                setDraggingFrame({
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origCX: frameCenterX,
+                  origCY: frameCenterY,
+                });
+              }}
+              className={`relative mx-auto w-fit max-w-full select-none touch-none rounded-[10px] overflow-hidden border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F] bg-[#0D0D0F] ${
+                cropMode === 'frame' ? 'cursor-move' : ''
+              }`}
             >
               <img
                 ref={rawImgRef}
                 src={rawImageUrl}
                 alt="Captura a recortar"
-                className="max-h-[50dvh] w-auto block pointer-events-none"
+                onLoad={(e) => {
+                  const im = e.currentTarget;
+                  if (im.naturalWidth && im.naturalHeight) {
+                    setImgAspect(im.naturalWidth / im.naturalHeight);
+                  }
+                }}
+                className="max-h-[46dvh] w-auto block pointer-events-none"
               />
 
+              {/* Darkened surround + golden crop quadrilateral */}
               <svg
                 className="absolute inset-0 w-full h-full pointer-events-none"
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
               >
+                <defs>
+                  <mask id="crop-cutout">
+                    <rect width="100" height="100" fill="white" />
+                    <polygon
+                      points={activeCorners.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                      fill="black"
+                    />
+                  </mask>
+                </defs>
+                <rect width="100" height="100" fill="rgba(13,13,15,0.58)" mask="url(#crop-cutout)" />
                 <polygon
-                  points={corners.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
-                  fill="rgba(144, 29, 120, 0.2)"
+                  points={activeCorners.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                  fill="none"
                   stroke="#F5D000"
-                  strokeWidth="0.7"
+                  strokeWidth="0.9"
                 />
               </svg>
 
-              {corners.map((pt, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-                    setDraggingCorner(idx);
-                  }}
-                  style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#F5D000] border-2 border-[#0D0D0F] shadow-md flex items-center justify-center cursor-grab active:cursor-grabbing hover:scale-110 transition-transform"
-                  aria-label={`Esquina ${idx + 1}`}
-                >
-                  <span className="w-2 h-2 rounded-full bg-[#0D0D0F]" />
-                </button>
-              ))}
+              {/* Floating Magnifier Loupe when dragging a corner so thumb never hides the edge! */}
+              {cropMode === 'corners' && draggingCorner !== null && (
+                <div className="absolute top-2 left-2 w-24 h-24 rounded-full border-3 border-[#F5D000] shadow-xl overflow-hidden bg-black pointer-events-none z-20">
+                  <div
+                    className="w-full h-full"
+                    style={{
+                      backgroundImage: `url(${rawImageUrl})`,
+                      backgroundSize: '260% 260%',
+                      backgroundPosition: `${manualCorners[draggingCorner].x * 100}% ${
+                        manualCorners[draggingCorner].y * 100
+                      }%`,
+                    }}
+                  />
+                  {/* Crosshair */}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="w-full h-[1px] bg-[#F5D000]/80" />
+                  </div>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="h-full w-[1px] bg-[#F5D000]/80" />
+                  </div>
+                </div>
+              )}
+
+              {/* 4 Corner handles (only in 4-corner mode) */}
+              {cropMode === 'corners' &&
+                manualCorners.map((pt, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                      setDraggingCorner(idx);
+                    }}
+                    style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center cursor-grab active:cursor-grabbing"
+                    aria-label={`Esquina ${idx + 1}`}
+                  >
+                    <span className="w-6 h-6 rounded-full bg-[#F5D000] border-2 border-[#0D0D0F] shadow-md flex items-center justify-center">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#0D0D0F]" />
+                    </span>
+                  </button>
+                ))}
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            {/* Easy 1-Thumb Sliders in Frame Mode */}
+            {cropMode === 'frame' && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white rounded-[10px] border-2 border-[#0D0D0F] p-3">
+                <div className="space-y-0.5">
+                  <div className="flex justify-between font-mono-nexo text-[10px] text-[#5A5A66]">
+                    <span>ANCHO</span>
+                    <span className="text-[#901D78] font-bold">{Math.round(frameWidth * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.08}
+                    max={0.95}
+                    step={0.01}
+                    value={frameWidth}
+                    onChange={(e) => setFrameWidth(Number(e.target.value))}
+                    className="w-full accent-[#901D78] cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex justify-between font-mono-nexo text-[10px] text-[#5A5A66]">
+                    <span>ALTO</span>
+                    <span className="text-[#901D78] font-bold">{Math.round(frameHeight * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={0.98}
+                    step={0.01}
+                    value={frameHeight}
+                    onChange={(e) => setFrameHeight(Number(e.target.value))}
+                    className="w-full accent-[#901D78] cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex justify-between font-mono-nexo text-[10px] text-[#5A5A66]">
+                    <span>ENDEREZAR</span>
+                    <span className="text-[#901D78] font-bold">
+                      {frameAngle > 0 ? `+${frameAngle}°` : `${frameAngle}°`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-15}
+                    max={15}
+                    step={0.5}
+                    value={frameAngle}
+                    onChange={(e) => setFrameAngle(Number(e.target.value))}
+                    className="w-full accent-[#901D78] cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -660,8 +1032,8 @@ export function ScannerModal() {
                 onClick={handleConfirmCrop}
                 className="nexo-btn nexo-btn-yellow px-5 py-2.5 text-sm flex items-center gap-2"
               >
-                <Crop className="w-4 h-4" />
-                Guardar {FACE_META[activeFace].label}
+                <Check className="w-4 h-4" />
+                {editingBook ? 'Aplicar lomo al libro 3D' : `Guardar ${FACE_META[activeFace].label}`}
               </button>
             </div>
           </div>

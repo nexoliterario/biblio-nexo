@@ -511,17 +511,29 @@ function normalizeStr(s: string): string {
     .trim();
 }
 
+const SPANISH_STOPWORDS = new Set([
+  'de', 'del', 'la', 'el', 'los', 'las', 'en', 'un', 'una', 'unos', 'unas',
+  'por', 'para', 'con', 'sin', 'que', 'lo', 'al', 'se', 'su', 'sus', 'es', 'no', 'si',
+]);
+
 export function searchNexoCatalog(
   query: string,
   catalog: NexoCatalogItem[] = NEXO_CATALOG_FALLBACK
 ): NexoCatalogItem[] {
   const q = normalizeStr(query);
-  if (!q) return [];
-  const tokens = q.split(' ').filter((t) => t.length >= 2);
+  if (q.length < 3) return [];
+  const tokens = q
+    .split(' ')
+    .filter((t) => t.length >= 3 && !SPANISH_STOPWORDS.has(t));
   if (tokens.length === 0) return [];
 
   return catalog.filter((book) => {
-    const haystack = normalizeStr(`${book.title} ${book.author} ${book.genre}`);
-    return tokens.every((t) => haystack.includes(t)) || haystack.includes(q);
+    const titleNorm = normalizeStr(book.title);
+    const authorNorm = normalizeStr(book.author);
+    const haystack = `${titleNorm} ${authorNorm} ${normalizeStr(book.genre)}`;
+    if (titleNorm.includes(q) || authorNorm.includes(q)) return true;
+    const matched = tokens.filter((t) => haystack.includes(t));
+    // Require all meaningful tokens (or at least 2 strong tokens) to avoid false OCR hits
+    return matched.length === tokens.length && (tokens.length >= 2 || tokens[0].length >= 4);
   });
 }

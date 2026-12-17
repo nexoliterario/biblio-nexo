@@ -54,6 +54,7 @@ interface LibraryState {
   decor: DecorSettings;
   geminiApiKey: string;
   isScannerOpen: boolean;
+  spineEditBookId: string | null;
   isSettingsOpen: boolean;
   settingsTab: 'decor' | 'achievements' | 'settings';
   isCatalogOpen: boolean;
@@ -102,6 +103,7 @@ interface LibraryState {
   setDecorPlacement: (id: MovableDecorId, patch: Partial<DecorPlacement>) => void;
   setGeminiApiKey: (key: string) => void;
   setScannerOpen: (open: boolean) => void;
+  openSpineScannerForBook: (bookId: string) => void;
   setSettingsOpen: (open: boolean, tab?: 'decor' | 'achievements' | 'settings') => void;
   setSettingsTab: (tab: 'decor' | 'achievements' | 'settings') => void;
   setCatalogOpen: (open: boolean) => void;
@@ -321,6 +323,7 @@ export const useLibraryStore = create<LibraryState>()(
       },
       geminiApiKey: import.meta.env.VITE_GEMINI_API_KEY || '',
       isScannerOpen: false,
+      spineEditBookId: null,
       isSettingsOpen: false,
       settingsTab: 'decor',
       isCatalogOpen: false,
@@ -714,7 +717,10 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       setGeminiApiKey: (geminiApiKey) => set({ geminiApiKey }),
-      setScannerOpen: (isScannerOpen) => set({ isScannerOpen }),
+      setScannerOpen: (isScannerOpen) =>
+        set({ isScannerOpen, spineEditBookId: isScannerOpen ? null : null }),
+      openSpineScannerForBook: (bookId) =>
+        set({ isScannerOpen: true, spineEditBookId: bookId }),
       setSettingsOpen: (isSettingsOpen, tab) =>
         set((state) => ({
           isSettingsOpen,

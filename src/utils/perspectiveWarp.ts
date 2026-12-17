@@ -10,6 +10,76 @@ export interface BookPalette {
 }
 
 /**
+ * Rotates a dataUrl image by 90, 180, or 270 degrees clockwise (useful when a user
+ * photographs a tall book spine horizontally and wants it upright).
+ */
+export function rotateDataUrl90(dataUrl: string, clockwise = true): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalHeight;
+      canvas.height = img.naturalWidth;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      if (clockwise) {
+        ctx.translate(canvas.width, 0);
+        ctx.rotate(Math.PI / 2);
+      } else {
+        ctx.translate(0, canvas.height);
+        ctx.rotate(-Math.PI / 2);
+      }
+      ctx.drawImage(img, 0, 0);
+      resolve(canvas.toDataURL('image/jpeg', 0.92));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+/**
+ * Computes 4 normalized corners for a centered/shifted rectangular frame with optional tilt angle (degrees).
+ * Ideal for SlowRead-style 1-thumb spine framing without dragging 4 tiny corners.
+ */
+export function buildFrameCorners(params: {
+  centerX: number; // 0..1
+  centerY: number; // 0..1
+  width: number;   // 0..1
+  height: number;  // 0..1
+  angleDeg: number; // -20..+20
+  aspectRatio: number; // imageWidth / imageHeight
+}): [Point2D, Point2D, Point2D, Point2D] {
+  const { centerX, centerY, width, height, angleDeg, aspectRatio } = params;
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const hw = width / 2;
+  const hh = height / 2;
+
+  // Work in isotropic pixel-proportional space so rotation doesn't skew the rectangle
+  const local: Array<[number, number]> = [
+    [-hw * aspectRatio, -hh],
+    [hw * aspectRatio, -hh],
+    [hw * aspectRatio, hh],
+    [-hw * aspectRatio, hh],
+  ];
+
+  const clamp = (v: number) => Math.max(0.005, Math.min(0.995, v));
+
+  return local.map(([lx, ly]) => {
+    const rx = (lx * cos - ly * sin) / aspectRatio;
+    const ry = lx * sin + ly * cos;
+    return {
+      x: clamp(centerX + rx),
+      y: clamp(centerY + ry),
+    };
+  }) as [Point2D, Point2D, Point2D, Point2D];
+}
+
+/**
  * Solves an 8x8 linear system Ax = b via Gaussian elimination with partial pivoting
  * to find the 3x3 homography matrix mapping dst -> src.
  */

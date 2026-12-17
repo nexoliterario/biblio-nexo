@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Camera,
   Check,
   ExternalLink,
   Eye,
@@ -56,6 +57,7 @@ export function BookInspectorPanel() {
   const setDisplayMode = useLibraryStore((s) => s.setDisplayMode);
   const setReadingStatus = useLibraryStore((s) => s.setReadingStatus);
   const setAccountOpen = useLibraryStore((s) => s.setAccountOpen);
+  const openSpineScannerForBook = useLibraryStore((s) => s.openSpineScannerForBook);
   const setStoryShareTarget = useLibraryStore((s) => s.setStoryShareTarget);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
   const copyBookToMyShelf = useLibraryStore((s) => s.copyBookToMyShelf);
@@ -572,33 +574,44 @@ export function BookInspectorPanel() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 bg-white rounded-[8px] px-3.5 py-2 border-2 border-[#0D0D0F]">
-                <label className="flex items-center gap-2 text-xs font-medium text-[#1C1C22] cursor-pointer">
-                  <span>Lomo</span>
-                  <input
-                    type="color"
-                    value={book.spineColor}
-                    onChange={(e) => updateBook(book.id, { spineColor: e.target.value })}
-                    className="w-6 h-6 rounded border border-[#0D0D0F] bg-transparent cursor-pointer"
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-xs font-medium text-[#1C1C22] cursor-pointer">
-                  <span>Cantos</span>
-                  <input
-                    type="color"
-                    value={book.sprayedEdgeColor || '#efe6d5'}
-                    onChange={(e) => updateBook(book.id, { sprayedEdgeColor: e.target.value })}
-                    className="w-6 h-6 rounded border border-[#0D0D0F] bg-transparent cursor-pointer"
-                  />
-                </label>
-                {book.sprayedEdgeColor && (
-                  <button
-                    onClick={() => updateBook(book.id, { sprayedEdgeColor: undefined })}
-                    className="text-[11px] font-mono-nexo text-[#901D78] hover:underline cursor-pointer"
-                  >
-                    Natural
-                  </button>
-                )}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3 bg-white rounded-[8px] px-3.5 py-2 border-2 border-[#0D0D0F]">
+                  <label className="flex items-center gap-2 text-xs font-medium text-[#1C1C22] cursor-pointer">
+                    <span>Lomo</span>
+                    <input
+                      type="color"
+                      value={book.spineColor}
+                      onChange={(e) => updateBook(book.id, { spineColor: e.target.value })}
+                      className="w-6 h-6 rounded border border-[#0D0D0F] bg-transparent cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-medium text-[#1C1C22] cursor-pointer">
+                    <span>Cantos</span>
+                    <input
+                      type="color"
+                      value={book.sprayedEdgeColor || '#efe6d5'}
+                      onChange={(e) => updateBook(book.id, { sprayedEdgeColor: e.target.value })}
+                      className="w-6 h-6 rounded border border-[#0D0D0F] bg-transparent cursor-pointer"
+                    />
+                  </label>
+                  {book.sprayedEdgeColor && (
+                    <button
+                      onClick={() => updateBook(book.id, { sprayedEdgeColor: undefined })}
+                      className="text-[11px] font-mono-nexo text-[#901D78] hover:underline cursor-pointer"
+                    >
+                      Natural
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openSpineScannerForBook(book.id)}
+                  className="nexo-btn bg-[#F7EAF4] text-[#901D78] hover:bg-[#F5D000] hover:text-[#0D0D0F] w-full py-2 px-3 text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  {book.spineDataUrl ? 'Re-escanear lomo físico real' : 'Escanear lomo físico real'}
+                </button>
               </div>
             </div>
 

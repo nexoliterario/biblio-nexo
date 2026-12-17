@@ -28,6 +28,7 @@ import {
 
 // Simple per-book debounce timers so typing a review doesn't spam DB writes
 const syncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let inFlightSessionRefresh: Promise<void> | null = null;
 
 function scheduleBookSync(userId: string, book: Book, delayMs = 350) {
   const prev = syncTimers.get(book.id);
@@ -345,50 +346,59 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       refreshSession: async () => {
-        const { data } = await supabase.auth.getSession();
-        const user = data.session?.user ?? null;
-        if (!user) {
-          set({ profile: null, userEmail: null, isAuthReady: true });
-          return;
+        if (inFlightSessionRefresh) {
+          return inFlightSessionRefresh;
         }
+        inFlightSessionRefresh = (async () => {
+          const { data } = await supabase.auth.getSession();
+          const user = data.session?.user ?? null;
+          if (!user) {
+            set({ profile: null, userEmail: null, isAuthReady: true });
+            return;
+          }
 
-        const profile = await getOrCreateProfile(user, get().themeId, get().decor);
-        const cloudBooks = await fetchUserBooksCloud(user.id);
+          const profile = await getOrCreateProfile(user, get().themeId, get().decor);
+          const cloudBooks = await fetchUserBooksCloud(user.id);
 
-        if (cloudBooks.length > 0) {
-          set({
-            profile,
-            userEmail: user.email || null,
-            books: cloudBooks,
-            themeId: profile.themeId,
-            decor: profile.decor,
-            isAuthReady: true,
-          });
-        } else {
-          // First login: migrate current local library to the user's cloud account
-          const localBooks = get().books;
-          set({
-            profile,
-            userEmail: user.email || null,
-            isAuthReady: true,
-          });
-          const uploaded: Book[] = [];
-          for (const b of localBooks) {
-            const uniqueBook: Book = {
-              ...b,
-              id: b.id.startsWith('sample-') ? `${user.id.slice(0, 8)}-${b.id}` : b.id,
-            };
-            try {
-              const synced = await upsertBookCloud(user.id, uniqueBook);
-              uploaded.push(synced);
-            } catch {
-              uploaded.push(uniqueBook);
+          if (cloudBooks.length > 0) {
+            set({
+              profile,
+              userEmail: user.email || null,
+              books: cloudBooks,
+              themeId: profile.themeId,
+              decor: profile.decor,
+              isAuthReady: true,
+            });
+          } else {
+            // First login: migrate current local library to the user's cloud account
+            const localBooks = get().books;
+            set({
+              profile,
+              userEmail: user.email || null,
+              isAuthReady: true,
+            });
+            const uploaded: Book[] = [];
+            for (const b of localBooks) {
+              const uniqueBook: Book = {
+                ...b,
+                id: b.id.startsWith('sample-') ? `${user.id.slice(0, 8)}-${b.id}` : b.id,
+              };
+              try {
+                const synced = await upsertBookCloud(user.id, uniqueBook);
+                uploaded.push(synced);
+              } catch {
+                uploaded.push(uniqueBook);
+              }
+            }
+            if (uploaded.length > 0) {
+              set({ books: uploaded });
             }
           }
-          if (uploaded.length > 0) {
-            set({ books: uploaded });
-          }
-        }
+        })().finally(() => {
+          inFlightSessionRefresh = null;
+        });
+
+        return inFlightSessionRefresh;
       },
 
       updateMyProfile: async (patch) => {

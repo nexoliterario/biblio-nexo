@@ -182,10 +182,13 @@ export async function getOrCreateProfile(
     emailPrefix;
   const avatarUrl = (authUser.user_metadata?.avatar_url as string) || '';
 
-  // Try base username first, then append random digits if taken
+  // Try base username first, then append random digits if username is taken
+  let lastErrorMsg = '';
   for (let attempt = 0; attempt < 4; attempt++) {
     const candidate =
-      attempt === 0 ? baseUsername : `${baseUsername.slice(0, 18)}_${Math.floor(100 + Math.random() * 899)}`;
+      attempt === 0
+        ? baseUsername
+        : `${baseUsername.slice(0, 18)}_${Math.floor(100 + Math.random() * 899)}`;
 
     const { data, error } = await supabase
       .from('profiles')
@@ -204,9 +207,26 @@ export async function getOrCreateProfile(
     if (!error && data) {
       return mapDbProfile(data as DbProfileRow);
     }
+
+    lastErrorMsg = error?.message || '';
+
+    // If a concurrent call already created our profile row (profiles_pkey conflict), fetch and return it!
+    const { data: raced } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    if (raced) {
+      return mapDbProfile(raced as DbProfileRow);
+    }
   }
 
-  throw new Error('No se pudo crear el perfil de usuario.');
+  throw new Error(
+    lastErrorMsg
+      ? `No se pudo crear el perfil de usuario: ${lastErrorMsg}`
+      : 'No se pudo crear el perfil de usuario.'
+  );
 }
 
 export async function updateUserProfile(

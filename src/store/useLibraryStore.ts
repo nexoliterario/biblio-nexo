@@ -10,7 +10,11 @@ import type {
   ShelfThemeId,
   UserProfile,
 } from '../types/book';
-import { DECOR_CATALOG } from '../utils/achievements';
+import {
+  computeAchievements,
+  DECOR_CATALOG,
+  type AchievementStatus,
+} from '../utils/achievements';
 import { generateEditorialCover } from '../utils/sampleCovers';
 import {
   fetchLiveNexoCatalog,
@@ -51,10 +55,13 @@ interface LibraryState {
   geminiApiKey: string;
   isScannerOpen: boolean;
   isSettingsOpen: boolean;
+  settingsTab: 'decor' | 'achievements' | 'settings';
   isCatalogOpen: boolean;
   isAccountOpen: boolean;
   isCommunityOpen: boolean;
   storyShareTarget: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null;
+  unlockedAchievementIds: MovableDecorId[];
+  achievementToast: AchievementStatus | null;
   nexoCatalog: NexoCatalogItem[];
   catalogSource: 'fallback' | 'live';
   isSyncingCatalog: boolean;
@@ -95,11 +102,14 @@ interface LibraryState {
   setDecorPlacement: (id: MovableDecorId, patch: Partial<DecorPlacement>) => void;
   setGeminiApiKey: (key: string) => void;
   setScannerOpen: (open: boolean) => void;
-  setSettingsOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean, tab?: 'decor' | 'achievements' | 'settings') => void;
+  setSettingsTab: (tab: 'decor' | 'achievements' | 'settings') => void;
   setCatalogOpen: (open: boolean) => void;
   setAccountOpen: (open: boolean) => void;
   setCommunityOpen: (open: boolean) => void;
   setStoryShareTarget: (target: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null) => void;
+  dismissAchievementToast: () => void;
+  checkNewAchievements: () => void;
   resetDemoLibrary: () => void;
 }
 
@@ -312,10 +322,13 @@ export const useLibraryStore = create<LibraryState>()(
       geminiApiKey: import.meta.env.VITE_GEMINI_API_KEY || '',
       isScannerOpen: false,
       isSettingsOpen: false,
+      settingsTab: 'decor',
       isCatalogOpen: false,
       isAccountOpen: false,
       isCommunityOpen: false,
       storyShareTarget: null,
+      unlockedAchievementIds: ['crystal', 'hourglass'],
+      achievementToast: null,
       nexoCatalog: NEXO_CATALOG_FALLBACK,
       catalogSource: 'fallback',
       isSyncingCatalog: false,
@@ -487,6 +500,7 @@ export const useLibraryStore = create<LibraryState>()(
             })
             .catch(() => {});
         }
+        get().checkNewAchievements();
         return id;
       },
 
@@ -577,6 +591,7 @@ export const useLibraryStore = create<LibraryState>()(
         if (profile && updated) {
           scheduleBookSync(profile.id, updated);
         }
+        get().checkNewAchievements();
       },
 
       deleteBook: (id) => {
@@ -700,11 +715,35 @@ export const useLibraryStore = create<LibraryState>()(
 
       setGeminiApiKey: (geminiApiKey) => set({ geminiApiKey }),
       setScannerOpen: (isScannerOpen) => set({ isScannerOpen }),
-      setSettingsOpen: (isSettingsOpen) => set({ isSettingsOpen }),
+      setSettingsOpen: (isSettingsOpen, tab) =>
+        set((state) => ({
+          isSettingsOpen,
+          settingsTab: tab ?? state.settingsTab,
+          selectedBookId: isSettingsOpen ? null : state.selectedBookId,
+        })),
+      setSettingsTab: (settingsTab) => set({ settingsTab }),
       setCatalogOpen: (isCatalogOpen) => set({ isCatalogOpen }),
       setAccountOpen: (isAccountOpen) => set({ isAccountOpen }),
       setCommunityOpen: (isCommunityOpen) => set({ isCommunityOpen }),
       setStoryShareTarget: (storyShareTarget) => set({ storyShareTarget }),
+      dismissAchievementToast: () => set({ achievementToast: null }),
+
+      checkNewAchievements: () => {
+        const currentAchievements = computeAchievements(get().books);
+        const alreadyKnown = new Set(get().unlockedAchievementIds);
+        const newlyUnlocked = currentAchievements.filter(
+          (a) => a.unlocked && !alreadyKnown.has(a.decorId)
+        );
+        if (newlyUnlocked.length > 0) {
+          set({
+            unlockedAchievementIds: [
+              ...get().unlockedAchievementIds,
+              ...newlyUnlocked.map((a) => a.decorId),
+            ],
+            achievementToast: newlyUnlocked[0],
+          });
+        }
+      },
 
       resetDemoLibrary: () =>
         set({
@@ -719,6 +758,7 @@ export const useLibraryStore = create<LibraryState>()(
         themeId: state.themeId,
         decor: state.decor,
         geminiApiKey: state.geminiApiKey,
+        unlockedAchievementIds: state.unlockedAchievementIds,
       }),
     }
   )

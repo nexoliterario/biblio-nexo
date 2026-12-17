@@ -127,7 +127,35 @@ export async function lookupBookByIsbn(
   const cleanIsbn = rawIsbn.replace(/[^0-9Xx]/g, '');
   if (cleanIsbn.length < 10) return null;
 
-  // 1. Try Google Books exact ISBN lookup
+  // 1. Check BiblioNexo community Supabase catalog first (Argentine indie ISBNs!)
+  try {
+    const { data: communityHit } = await supabase
+      .from('books')
+      .select('title, author, publisher, synopsis, page_count, isbn, cover_url, nexo_id, is_nexo_edition, store_url, genre')
+      .eq('isbn', cleanIsbn)
+      .limit(1)
+      .maybeSingle();
+
+    if (communityHit?.title) {
+      return {
+        title: communityHit.title,
+        author: communityHit.author || 'Autor desconocido',
+        publisher: communityHit.publisher || '',
+        synopsis: communityHit.synopsis || '',
+        pageCount: communityHit.page_count || 260,
+        isbn: cleanIsbn,
+        officialCoverUrl: communityHit.cover_url || undefined,
+        nexoId: communityHit.nexo_id || undefined,
+        isNexoEdition: Boolean(communityHit.is_nexo_edition),
+        storeUrl: communityHit.store_url || undefined,
+        genre: communityHit.genre || undefined,
+      };
+    }
+  } catch {
+    // continue to Google Books
+  }
+
+  // 2. Try Google Books exact ISBN lookup
   try {
     const gResults = await searchGoogleBooks(`isbn:${cleanIsbn}`);
     if (gResults.length > 0) {
@@ -205,7 +233,7 @@ async function enrichFromCatalogAndGoogle(
         author: nexo.author,
         publisher: 'Nexo Editorial',
         synopsis:
-          hasTranscribedBackCover && base.synopsis.length > 50
+          hasTranscribedBackCover && base.synopsis.length > 20
             ? base.synopsis
             : nexo.synopsis || base.synopsis,
         pageCount: nexo.pageCount,
@@ -245,7 +273,7 @@ async function enrichFromCatalogAndGoogle(
         pageCount: best.pageCount || base.pageCount,
         // Keep Gemini's clean back-cover transcription if available
         synopsis:
-          hasTranscribedBackCover && base.synopsis.length > 50
+          hasTranscribedBackCover && base.synopsis.length > 20
             ? base.synopsis
             : best.synopsis && best.synopsis.length > 35
             ? best.synopsis

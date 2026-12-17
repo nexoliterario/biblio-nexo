@@ -65,9 +65,9 @@ const FACE_META: Record<
   back: {
     label: 'Contratapa',
     tag: 'OPCIONAL · SINOPSIS',
-    hint: 'Transcribe la sinopsis + detecta ISBN',
-    width: 512,
-    height: 768,
+    hint: 'Gemini transcribe la sinopsis en HD',
+    width: 900,
+    height: 1350,
   },
 };
 
@@ -1369,6 +1369,18 @@ export function ScannerModal() {
                       className="w-full rounded-[8px] bg-white border-2 border-[#0D0D0F] px-3 py-2 text-sm text-[#1C1C22] focus:outline-none focus:border-[#901D78]"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="font-mono-nexo text-[10px] uppercase text-[#5A5A66] block mb-1">
+                    Editorial
+                  </label>
+                  <input
+                    value={publisher}
+                    onChange={(e) => setPublisher(e.target.value)}
+                    placeholder="Ej: Nexo Editorial, Anagrama, Alfaguara..."
+                    className="w-full rounded-[8px] bg-white border-2 border-[#0D0D0F] px-3 py-2 text-sm text-[#1C1C22] focus:outline-none focus:border-[#901D78]"
+                  />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">

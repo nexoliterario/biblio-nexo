@@ -584,6 +584,20 @@ export function BookInspectorPanel() {
               </div>
 
               <div className="space-y-2">
+                {/* Editable Publisher (Editorial) */}
+                <div className="bg-white rounded-[8px] px-3.5 py-2 border-2 border-[#0D0D0F] flex items-center justify-between gap-2">
+                  <span className="font-mono-nexo text-[10px] uppercase text-[#5A5A66] shrink-0">
+                    Editorial
+                  </span>
+                  <input
+                    type="text"
+                    value={book.publisher || ''}
+                    onChange={(e) => updateBook(book.id, { publisher: e.target.value })}
+                    placeholder="Sin editorial"
+                    className="flex-1 text-right rounded-[5px] bg-[#F4F1E8] border border-[#0D0D0F]/30 px-2 py-0.5 text-xs font-medium text-[#0D0D0F] focus:outline-none focus:border-[#901D78]"
+                  />
+                </div>
+
                 {/* Live Page Count / 3D Spine Thickness control */}
                 <div className="bg-white rounded-[8px] px-3.5 py-2 border-2 border-[#0D0D0F] space-y-1">
                   <div className="flex items-center justify-between gap-2">

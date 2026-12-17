@@ -17,8 +17,9 @@ export interface BookDimensions {
 }
 
 export function getBookDimensions(book: Book): BookDimensions {
-  const clampedPages = Math.max(60, Math.min(950, book.pageCount || 260));
-  const thickness = 0.065 + (clampedPages / 950) * 0.21;
+  const clampedPages = Math.max(30, Math.min(1200, book.pageCount || 260));
+  // Realistic physical proportions: ~40p poetry (~0.035) -> ~260p novel (~0.095) -> ~700p tome (~0.216) -> 1200p (~0.33)
+  const thickness = 0.024 + (clampedPages / 1000) * 0.275;
   // Subtle natural height variation so shelf looks organic
   const hash = book.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
   const height = 0.72 + ((hash % 15) / 15) * 0.14;
@@ -246,10 +247,10 @@ export function Book3D({
     );
   });
 
-  const coverThickness = 0.012;
+  const coverThickness = Math.min(0.011, dims.thickness * 0.22);
   const pageBlockWidth = dims.width - 0.022;
   const pageBlockHeight = dims.height - 0.024;
-  const pageBlockDepth = Math.max(0.03, dims.thickness - coverThickness * 2);
+  const pageBlockDepth = Math.max(0.012, dims.thickness - coverThickness * 2);
 
   return (
     <group

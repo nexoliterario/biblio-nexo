@@ -575,6 +575,36 @@ export function BookInspectorPanel() {
               </div>
 
               <div className="space-y-2">
+                {/* Live Page Count / 3D Spine Thickness control */}
+                <div className="bg-white rounded-[8px] px-3.5 py-2 border-2 border-[#0D0D0F] space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
+                      Páginas (grosor 3D)
+                    </span>
+                    <input
+                      type="number"
+                      min={30}
+                      max={1200}
+                      value={book.pageCount}
+                      onChange={(e) =>
+                        updateBook(book.id, {
+                          pageCount: Math.max(30, Math.min(1200, Number(e.target.value) || 30)),
+                        })
+                      }
+                      className="w-20 text-right rounded-[5px] bg-[#F4F1E8] border border-[#0D0D0F] px-2 py-0.5 text-xs font-mono-nexo font-bold text-[#0D0D0F] focus:outline-none focus:border-[#901D78]"
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={30}
+                    max={1000}
+                    step={10}
+                    value={Math.min(1000, Math.max(30, book.pageCount || 260))}
+                    onChange={(e) => updateBook(book.id, { pageCount: Number(e.target.value) })}
+                    className="w-full accent-[#901D78] cursor-pointer"
+                  />
+                </div>
+
                 <div className="flex items-center justify-between gap-3 bg-white rounded-[8px] px-3.5 py-2 border-2 border-[#0D0D0F]">
                   <label className="flex items-center gap-2 text-xs font-medium text-[#1C1C22] cursor-pointer">
                     <span>Lomo</span>

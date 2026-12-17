@@ -13,6 +13,59 @@ function parseInlineImage(dataUrl: string) {
   return { mime_type: mimeType, data: base64Data };
 }
 
+const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
+async function callGeminiWithFallback(
+  apiKey: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: true; text: string } | { ok: false; status: number; detail: string }> {
+  let lastStatus = 502;
+  let lastDetail = "No se pudo conectar con Gemini.";
+
+  for (const model of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      const json = await res.json();
+      const rawText: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      return { ok: true, text: rawText };
+    }
+
+    lastStatus = res.status;
+    lastDetail = (await res.text()).slice(0, 240);
+    // Retry next model on 404 (model retired) or 429/503 (quota/overload)
+    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
+      break;
+    }
+  }
+
+  return { ok: false, status: lastStatus, detail: lastDetail };
+}
+
+function safeParseJson(raw: string): Record<string, unknown> {
+  const cleaned = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        return JSON.parse(match[0]) as Record<string, unknown>;
+      } catch {
+        // fall through
+      }
+    }
+    return { synopsis: cleaned };
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -38,46 +91,37 @@ Deno.serve(async (req: Request) => {
       backDataUrl?: string;
     };
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
-
     // Dedicated high-accuracy text-only synopsis transcription mode
-    if (mode === "synopsis" && textPhotoDataUrl) {
-      const synRes = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Transcribí con máxima fidelidad y buena puntuación en español el texto principal de la sinopsis de este libro (puede ser contratapa o solapa).
+    if (mode === "synopsis" && (textPhotoDataUrl || backDataUrl)) {
+      const photo = textPhotoDataUrl || backDataUrl!;
+      const synResult = await callGeminiWithFallback(apiKey, {
+        contents: [
+          {
+            parts: [
+              {
+                text: `Transcribí con máxima fidelidad y buena puntuación en español el texto principal de la sinopsis de este libro (puede ser contratapa o solapa).
 Ignorá códigos de barras, ISBN, precios, sellos, redes sociales, datos legales o biografías cortas salvo que sean parte del texto principal.
 Devolvé ÚNICAMENTE un JSON válido: { "synopsis": "texto transcrito limpio" }`,
-                },
-                { inline_data: parseInlineImage(textPhotoDataUrl) },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
+              },
+              { inline_data: parseInlineImage(photo) },
+            ],
           },
-        }),
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+        },
       });
 
-      if (!synRes.ok) {
-        const errText = await synRes.text();
+      if (!synResult.ok) {
         return new Response(
-          JSON.stringify({ error: `Gemini error (${synRes.status}): ${errText.slice(0, 200)}` }),
+          JSON.stringify({ error: `Gemini error (${synResult.status}): ${synResult.detail}` }),
           { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
         );
       }
 
-      const synJson = await synRes.json();
-      const synRaw: string = synJson?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-      return new Response(synRaw, {
+      const parsedSyn = safeParseJson(synResult.text);
+      return new Response(JSON.stringify(parsedSyn), {
         status: 200,
         headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       });
@@ -121,30 +165,22 @@ Analizá cuidadosamente estas imágenes de un mismo libro (portada, lomo y/o con
       parts.push({ inline_data: parseInlineImage(backDataUrl) });
     }
 
-    const geminiRes = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          temperature: 0.15,
-          responseMimeType: "application/json",
-        },
-      }),
+    const geminiResult = await callGeminiWithFallback(apiKey, {
+      contents: [{ parts }],
+      generationConfig: {
+        temperature: 0.15,
+        responseMimeType: "application/json",
+      },
     });
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
+    if (!geminiResult.ok) {
       return new Response(
-        JSON.stringify({ error: `Gemini error (${geminiRes.status}): ${errText.slice(0, 200)}` }),
+        JSON.stringify({ error: `Gemini error (${geminiResult.status}): ${geminiResult.detail}` }),
         { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
       );
     }
 
-    const json = await geminiRes.json();
-    const rawText: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(rawText);
-
+    const parsed = safeParseJson(geminiResult.text);
     return new Response(JSON.stringify(parsed), {
       status: 200,
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },

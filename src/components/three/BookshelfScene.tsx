@@ -188,11 +188,25 @@ function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; is
   );
 }
 
+const DECOR_HALF_WIDTH: Record<MovableDecorId, number> = {
+  candle: 0.14,
+  plant: 0.16,
+  mug: 0.14,
+  mate: 0.14,
+  crystal: 0.15,
+  hourglass: 0.13,
+  moonLamp: 0.16,
+  cat: 0.14,
+  quill: 0.15,
+};
+
 function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
   const viewingProfile = useLibraryStore((s) => s.viewingProfile);
   const viewingBooks = useLibraryStore((s) => s.viewingBooks);
   const myBooks = useLibraryStore((s) => s.books);
+  const myDecor = useLibraryStore((s) => s.decor);
   const books = viewingProfile ? viewingBooks : myBooks;
+  const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
 
@@ -204,8 +218,54 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
     }> = [];
 
     const shelfCount = layout.shelfYs.length;
-    const startX = -layout.shelfWidth / 2 + (isPortrait ? 0.16 : 0.24);
-    const maxRightX = layout.shelfWidth / 2 - (isPortrait ? 0.42 : 0.52);
+    const startX = -layout.shelfWidth / 2 + (isPortrait ? 0.14 : 0.22);
+    const maxRightX = layout.shelfWidth / 2 - (isPortrait ? 0.14 : 0.2);
+    const usableHalfX = layout.shelfWidth / 2 - (isPortrait ? 0.22 : 0.34);
+
+    // Collect occupied X intervals [left, right] of active 3D decorations per shelf
+    const decorObstacles: Array<Array<{ left: number; right: number }>> = Array.from(
+      { length: shelfCount },
+      () => []
+    );
+
+    const activeDecorIds: MovableDecorId[] = [
+      'candle',
+      'plant',
+      'mug',
+      'mate',
+      'crystal',
+      'hourglass',
+      'moonLamp',
+      'cat',
+      'quill',
+    ];
+
+    for (const id of activeDecorIds) {
+      if (!decor[id]) continue;
+      const pl = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
+      const sIdx = Math.max(0, Math.min(shelfCount - 1, pl.shelfIndex));
+      const cx = Math.max(-1, Math.min(1, pl.posX)) * usableHalfX;
+      const half = DECOR_HALF_WIDTH[id] + 0.03;
+      decorObstacles[sIdx].push({ left: cx - half, right: cx + half });
+    }
+    decorObstacles.forEach((list) => list.sort((a, b) => a.left - b.left));
+
+    // Advance cursorX past any decoration obstacle that overlaps [x, x + neededW]
+    const findClearX = (shelfIdx: number, fromX: number, neededW: number): number => {
+      let x = fromX;
+      const obstacles = decorObstacles[shelfIdx];
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (const obs of obstacles) {
+          if (x < obs.right && x + neededW > obs.left) {
+            x = obs.right + 0.035;
+            moved = true;
+          }
+        }
+      }
+      return x;
+    };
 
     // Group books by shelfIndex (clamping to available shelves)
     const buckets: Array<Array<(typeof books)[number]>> = Array.from(
@@ -222,7 +282,6 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
       buckets[idx].push(b);
     }
 
-    // Track horizontal cursors per shelf so portrait overflow wraps neatly to the next shelf
     const cursors = Array.from({ length: shelfCount }, () => startX);
 
     for (let shelfIdx = 0; shelfIdx < shelfCount; shelfIdx++) {
@@ -235,17 +294,24 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
         const dims = getBookDimensions(book);
         const neededW =
           book.displayMode === 'front'
-            ? dims.width + 0.12
+            ? dims.width + 0.1
             : book.displayMode === 'stacked'
-            ? dims.height + 0.08
+            ? dims.height + 0.06
             : dims.thickness + 0.024;
 
-        // If portrait shelf is full, flow gracefully to next shelf with room
         let targetShelf = shelfIdx;
-        if (cursors[targetShelf] + neededW > maxRightX && targetShelf < shelfCount - 1) {
+        let clearX =
+          book.displayMode === 'stacked' && stackActive
+            ? stackX - stackWidth / 2
+            : findClearX(targetShelf, cursors[targetShelf], neededW);
+
+        // If this shelf is full (accounting for decorations), flow neatly to next shelf with room
+        if (clearX + neededW > maxRightX && targetShelf < shelfCount - 1) {
           for (let next = targetShelf + 1; next < shelfCount; next++) {
-            if (cursors[next] + neededW <= maxRightX) {
+            const candidateX = findClearX(next, cursors[next], neededW);
+            if (candidateX + neededW <= maxRightX) {
               targetShelf = next;
+              clearX = candidateX;
               stackActive = false;
               break;
             }
@@ -258,7 +324,7 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
           if (!stackActive || targetShelf !== shelfIdx) {
             stackActive = true;
             stackWidth = dims.height;
-            stackX = cursors[targetShelf] + stackWidth / 2 + 0.03;
+            stackX = clearX + stackWidth / 2 + 0.02;
             stackY = surfaceY;
           }
           const y = stackY + dims.thickness / 2;
@@ -270,20 +336,20 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
           });
           stackY += dims.thickness + 0.004;
           stackWidth = Math.max(stackWidth, dims.height);
-          cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.08);
+          cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.07);
         } else {
           stackActive = false;
           if (book.displayMode === 'front') {
-            const x = cursors[targetShelf] + dims.width / 2 + 0.04;
+            const x = clearX + dims.width / 2 + 0.03;
             const y = surfaceY + dims.height / 2;
             result.push({
               book,
               position: [x, y, 0.06],
               rotation: [-0.07, -0.06, 0],
             });
-            cursors[targetShelf] = x + dims.width / 2 + 0.08;
+            cursors[targetShelf] = x + dims.width / 2 + 0.07;
           } else {
-            const x = cursors[targetShelf] + dims.thickness / 2;
+            const x = clearX + dims.thickness / 2;
             const y = surfaceY + dims.height / 2;
             result.push({
               book,
@@ -297,7 +363,7 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
     }
 
     return result;
-  }, [books, layout, isPortrait]);
+  }, [books, decor, layout, isPortrait]);
 
   return (
     <group>

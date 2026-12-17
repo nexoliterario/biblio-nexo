@@ -591,15 +591,18 @@ export function BookInspectorPanel() {
                       Páginas (grosor 3D)
                     </span>
                     <input
-                      type="number"
-                      min={30}
-                      max={1200}
-                      value={book.pageCount}
-                      onChange={(e) =>
-                        updateBook(book.id, {
-                          pageCount: Math.max(30, Math.min(1200, Number(e.target.value) || 30)),
-                        })
-                      }
+                      type="text"
+                      inputMode="numeric"
+                      value={String(book.pageCount)}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 4);
+                        const parsed = parseInt(digits, 10);
+                        if (!Number.isNaN(parsed)) {
+                          updateBook(book.id, {
+                            pageCount: Math.max(30, Math.min(1200, parsed)),
+                          });
+                        }
+                      }}
                       className="w-20 text-right rounded-[5px] bg-[#F4F1E8] border border-[#0D0D0F] px-2 py-0.5 text-xs font-mono-nexo font-bold text-[#0D0D0F] focus:outline-none focus:border-[#901D78]"
                     />
                   </div>

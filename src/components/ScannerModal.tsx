@@ -94,11 +94,11 @@ export function ScannerModal() {
   const [imgAspect, setImgAspect] = useState(0.75);
 
   // SlowRead-style viewfinder & simple 1-thumb frame crop state
-  const [spineSlotWidth, setSpineSlotWidth] = useState(0.24); // 12%..44% of camera width
+  const [spineSlotWidth, setSpineSlotWidth] = useState(0.18); // 4%..44% of camera width
   const [cropMode, setCropMode] = useState<CropMode>('frame');
   const [frameCenterX, setFrameCenterX] = useState(0.5);
   const [frameCenterY, setFrameCenterY] = useState(0.5);
-  const [frameWidth, setFrameWidth] = useState(0.24);
+  const [frameWidth, setFrameWidth] = useState(0.18);
   const [frameHeight, setFrameHeight] = useState(0.86);
   const [frameAngle, setFrameAngle] = useState(0);
   const [draggingFrame, setDraggingFrame] = useState<{
@@ -120,6 +120,7 @@ export function ScannerModal() {
 
   // Live camera & ISBN barcode reader
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const [isbnScannerActive, setIsbnScannerActive] = useState(false);
   const [isbnStatusMsg, setIsbnStatusMsg] = useState('');
   const [cameraError, setCameraError] = useState('');
@@ -133,7 +134,8 @@ export function ScannerModal() {
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
   const [synopsis, setSynopsis] = useState('');
-  const [pageCount, setPageCount] = useState(260);
+  const [pageCountInput, setPageCountInput] = useState('240');
+  const [userEditedPages, setUserEditedPages] = useState(false);
   const [isbn, setIsbn] = useState('');
   const [spineColor, setSpineColor] = useState('#2d221c');
   const [accentColor, setAccentColor] = useState('#F5D000');
@@ -158,8 +160,24 @@ export function ScannerModal() {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     setCameraActive(false);
+    setCameraReady(false);
   };
+
+  // Reliably bind MediaStream to <video> AFTER React commits it to the DOM (fixes black screen!)
+  useEffect(() => {
+    if (!cameraActive || !streamRef.current) return;
+    const video = videoRef.current;
+    if (!video) return;
+    video.srcObject = streamRef.current;
+    const playPromise = video.play();
+    if (playPromise) {
+      playPromise.catch(() => {});
+    }
+  }, [cameraActive]);
 
   // Auto-open Spine viewfinder when launched from BookInspectorPanel ("Escanear lomo físico real")
   useEffect(() => {
@@ -208,7 +226,8 @@ export function ScannerModal() {
     setAuthor('');
     setPublisher('');
     setSynopsis('');
-    setPageCount(260);
+    setPageCountInput('240');
+    setUserEditedPages(false);
     setIsbn('');
     setSpineColor('#2d221c');
     setAccentColor('#F5D000');
@@ -259,8 +278,10 @@ export function ScannerModal() {
   };
 
   const startCameraForFace = async (face: BookFace) => {
+    stopCamera();
     setActiveFace(face);
     setCameraError('');
+    setCameraReady(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -272,12 +293,6 @@ export function ScannerModal() {
       });
       streamRef.current = stream;
       setCameraActive(true);
-      requestAnimationFrame(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-      });
     } catch {
       setCameraError(
         'No pudimos acceder a la cámara en vivo. Usá "Foto" para abrir la cámara nativa o galería.'
@@ -395,7 +410,7 @@ export function ScannerModal() {
         setAuthor(found.author);
         if (found.publisher) setPublisher(found.publisher);
         if (found.synopsis) setSynopsis(found.synopsis);
-        if (found.pageCount) setPageCount(found.pageCount);
+        if (found.pageCount && !userEditedPages) setPageCountInput(String(found.pageCount));
         if (found.isNexoEdition) {
           setIsNexoEdition(true);
           setNexoId(found.nexoId);
@@ -454,7 +469,7 @@ export function ScannerModal() {
       if (meta.author && (!author.trim() || !isbn)) setAuthor(meta.author);
       if (meta.publisher) setPublisher(meta.publisher);
       if (meta.synopsis && (backCoverDataUrl || !synopsis.trim())) setSynopsis(meta.synopsis);
-      if (meta.pageCount && !isbn) setPageCount(meta.pageCount);
+      if (meta.pageCount && !isbn && !userEditedPages) setPageCountInput(String(meta.pageCount));
       if (meta.isbn && !isbn) setIsbn(meta.isbn);
       if (meta.spineColor) setSpineColor(meta.spineColor);
       if (meta.accentColor) setAccentColor(meta.accentColor);
@@ -507,7 +522,7 @@ export function ScannerModal() {
     if (item.synopsis && (!synopsis.trim() || synopsis.length < 40)) {
       setSynopsis(item.synopsis);
     }
-    if (item.pageCount) setPageCount(item.pageCount);
+    if (item.pageCount && !userEditedPages) setPageCountInput(String(item.pageCount));
     if (item.isbn) setIsbn(item.isbn);
     setIsNexoEdition(Boolean(item.isNexoEdition));
     setNexoId(item.nexoId);
@@ -520,6 +535,11 @@ export function ScannerModal() {
     return findDuplicateBook(books, { nexoId, isbn, title, author });
   }, [editingBook, books, nexoId, isbn, title, author]);
 
+  const parsedPageCount = Math.max(
+    30,
+    Math.min(1200, parseInt(pageCountInput.replace(/[^0-9]/g, ''), 10) || 240)
+  );
+
   const handleSaveBook = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -531,7 +551,7 @@ export function ScannerModal() {
         author: author.trim() || duplicateBook.author,
         publisher: publisher.trim() || duplicateBook.publisher,
         synopsis: synopsis.trim() || duplicateBook.synopsis,
-        pageCount: Math.max(40, Number(pageCount) || duplicateBook.pageCount),
+        pageCount: parsedPageCount,
         isbn: isbn.trim() || duplicateBook.isbn,
         coverDataUrl: coverDataUrl || duplicateBook.coverDataUrl,
         spineDataUrl: spineDataUrl || duplicateBook.spineDataUrl,
@@ -551,7 +571,7 @@ export function ScannerModal() {
       author: author.trim() || 'Autor desconocido',
       publisher: publisher.trim(),
       synopsis: synopsis.trim() || 'Sinopsis pendiente.',
-      pageCount: Math.max(40, Number(pageCount) || 260),
+      pageCount: parsedPageCount,
       isbn: isbn.trim(),
       coverDataUrl,
       spineDataUrl: spineDataUrl || undefined,
@@ -627,7 +647,21 @@ export function ScannerModal() {
             ) : cameraActive ? (
               <div className="space-y-3">
                 <div className="relative rounded-[12px] overflow-hidden bg-[#0D0D0F] aspect-[3/4] max-h-[56dvh] mx-auto border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F]">
-                  <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    onPlaying={() => setCameraReady(true)}
+                    onLoadedMetadata={() => setCameraReady(true)}
+                    className="w-full h-full object-cover"
+                  />
+                  {!cameraReady && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0D0D0F] text-white/80 text-xs z-10">
+                      <Loader2 className="w-6 h-6 animate-spin text-[#F5D000]" />
+                      Iniciando cámara...
+                    </div>
+                  )}
 
                   {/* SlowRead-style darkened cutout viewfinder mask */}
                   <div
@@ -681,9 +715,9 @@ export function ScannerModal() {
                     </div>
                     <input
                       type="range"
-                      min={0.12}
+                      min={0.04}
                       max={0.44}
-                      step={0.02}
+                      step={0.01}
                       value={spineSlotWidth}
                       onChange={(e) => setSpineSlotWidth(Number(e.target.value))}
                       className="w-full accent-[#901D78] cursor-pointer"
@@ -1057,7 +1091,7 @@ export function ScannerModal() {
                   </div>
                   <input
                     type="range"
-                    min={0.08}
+                    min={0.04}
                     max={0.95}
                     step={0.01}
                     value={frameWidth}
@@ -1343,11 +1377,15 @@ export function ScannerModal() {
                       Páginas
                     </label>
                     <input
-                      type="number"
-                      min={40}
-                      max={1500}
-                      value={pageCount}
-                      onChange={(e) => setPageCount(Number(e.target.value))}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={pageCountInput}
+                      onChange={(e) => {
+                        setUserEditedPages(true);
+                        setPageCountInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+                      }}
+                      placeholder="160"
                       className="w-full rounded-[8px] bg-white border-2 border-[#0D0D0F] px-2.5 py-2 text-sm text-[#1C1C22] focus:outline-none focus:border-[#901D78]"
                     />
                   </div>

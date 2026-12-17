@@ -13,7 +13,36 @@ function parseInlineImage(dataUrl: string) {
   return { mime_type: mimeType, data: base64Data };
 }
 
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const GEMINI_MODELS = [
+  "gemini-flash-latest",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+];
+
+async function discoverAvailableFlashModel(apiKey: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    const candidates = (json.models || [])
+      .filter(
+        (m) =>
+          m.name &&
+          /flash/i.test(m.name) &&
+          !/image|audio|tts|live|embedding/i.test(m.name) &&
+          (m.supportedGenerationMethods || []).includes("generateContent")
+      )
+      .map((m) => m.name!.replace(/^models\//, ""));
+    return candidates[0] || null;
+  } catch {
+    return null;
+  }
+}
 
 async function callGeminiWithFallback(
   apiKey: string,
@@ -21,8 +50,10 @@ async function callGeminiWithFallback(
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; detail: string }> {
   let lastStatus = 502;
   let lastDetail = "No se pudo conectar con Gemini.";
+  const tried = new Set<string>();
 
-  for (const model of GEMINI_MODELS) {
+  const tryModel = async (model: string) => {
+    tried.add(model);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       apiKey
     )}`;
@@ -35,15 +66,27 @@ async function callGeminiWithFallback(
     if (res.ok) {
       const json = await res.json();
       const rawText: string = json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-      return { ok: true, text: rawText };
+      return { ok: true as const, text: rawText };
     }
 
     lastStatus = res.status;
     lastDetail = (await res.text()).slice(0, 240);
-    // Retry next model on 404 (model retired) or 429/503 (quota/overload)
-    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
-      break;
+    return { ok: false as const, status: res.status };
+  };
+
+  for (const model of GEMINI_MODELS) {
+    const result = await tryModel(model);
+    if (result.ok) return result;
+    if (result.status !== 404 && result.status !== 429 && result.status !== 503) {
+      return { ok: false, status: lastStatus, detail: lastDetail };
     }
+  }
+
+  // Auto-discover any active Flash model for this API key if all presets returned 404/429
+  const discovered = await discoverAvailableFlashModel(apiKey);
+  if (discovered && !tried.has(discovered)) {
+    const result = await tryModel(discovered);
+    if (result.ok) return result;
   }
 
   return { ok: false, status: lastStatus, detail: lastDetail };

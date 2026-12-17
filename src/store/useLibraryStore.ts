@@ -67,6 +67,7 @@ interface LibraryState {
   isLoadingPublicView: boolean;
 
   initCloudAuth: () => () => void;
+  refreshSession: () => Promise<void>;
   updateMyProfile: (
     patch: Partial<{ username: string; displayName: string; isPublic: boolean }>
   ) => Promise<void>;
@@ -324,66 +325,70 @@ export const useLibraryStore = create<LibraryState>()(
       isLoadingPublicView: false,
 
       initCloudAuth: () => {
-        const hydrateSession = async (user: Awaited<ReturnType<typeof supabase.auth.getUser>>['data']['user']) => {
-          if (!user) {
-            set({ profile: null, userEmail: null, isAuthReady: true });
-            return;
-          }
-
-          try {
-            const profile = await getOrCreateProfile(user, get().themeId, get().decor);
-            const cloudBooks = await fetchUserBooksCloud(user.id);
-
-            if (cloudBooks.length > 0) {
-              set({
-                profile,
-                userEmail: user.email || null,
-                books: cloudBooks,
-                themeId: profile.themeId,
-                decor: profile.decor,
-                isAuthReady: true,
-              });
-            } else {
-              // First login: migrate current local library to the user's cloud account!
-              const localBooks = get().books;
-              set({
-                profile,
-                userEmail: user.email || null,
-                isAuthReady: true,
-              });
-              const uploaded: Book[] = [];
-              for (const b of localBooks) {
-                const uniqueBook: Book = {
-                  ...b,
-                  id: b.id.startsWith('sample-') ? `${user.id.slice(0, 8)}-${b.id}` : b.id,
-                };
-                try {
-                  const synced = await upsertBookCloud(user.id, uniqueBook);
-                  uploaded.push(synced);
-                } catch {
-                  uploaded.push(uniqueBook);
-                }
-              }
-              if (uploaded.length > 0) {
-                set({ books: uploaded });
-              }
-            }
-          } catch {
-            set({ isAuthReady: true });
-          }
-        };
-
-        supabase.auth.getSession().then(({ data }) => {
-          hydrateSession(data.session?.user ?? null);
-        });
-
         const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-          hydrateSession(session?.user ?? null);
+          // Defer Supabase DB queries outside onAuthStateChange callback to avoid
+          // the @supabase/supabase-js v2 auth lock deadlock.
+          setTimeout(() => {
+            if (!session?.user) {
+              set({ profile: null, userEmail: null, isAuthReady: true });
+            } else {
+              get().refreshSession();
+            }
+          }, 0);
         });
+
+        get().refreshSession();
 
         return () => {
           sub.subscription.unsubscribe();
         };
+      },
+
+      refreshSession: async () => {
+        const { data } = await supabase.auth.getSession();
+        const user = data.session?.user ?? null;
+        if (!user) {
+          set({ profile: null, userEmail: null, isAuthReady: true });
+          return;
+        }
+
+        const profile = await getOrCreateProfile(user, get().themeId, get().decor);
+        const cloudBooks = await fetchUserBooksCloud(user.id);
+
+        if (cloudBooks.length > 0) {
+          set({
+            profile,
+            userEmail: user.email || null,
+            books: cloudBooks,
+            themeId: profile.themeId,
+            decor: profile.decor,
+            isAuthReady: true,
+          });
+        } else {
+          // First login: migrate current local library to the user's cloud account
+          const localBooks = get().books;
+          set({
+            profile,
+            userEmail: user.email || null,
+            isAuthReady: true,
+          });
+          const uploaded: Book[] = [];
+          for (const b of localBooks) {
+            const uniqueBook: Book = {
+              ...b,
+              id: b.id.startsWith('sample-') ? `${user.id.slice(0, 8)}-${b.id}` : b.id,
+            };
+            try {
+              const synced = await upsertBookCloud(user.id, uniqueBook);
+              uploaded.push(synced);
+            } catch {
+              uploaded.push(uniqueBook);
+            }
+          }
+          if (uploaded.length > 0) {
+            set({ books: uploaded });
+          }
+        }
       },
 
       updateMyProfile: async (patch) => {

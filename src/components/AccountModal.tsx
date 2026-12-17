@@ -50,6 +50,7 @@ export function AccountModal() {
   const profile = useLibraryStore((s) => s.profile);
   const userEmail = useLibraryStore((s) => s.userEmail);
   const updateMyProfile = useLibraryStore((s) => s.updateMyProfile);
+  const refreshSession = useLibraryStore((s) => s.refreshSession);
   const signOut = useLibraryStore((s) => s.signOut);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
   const setStoryShareTarget = useLibraryStore((s) => s.setStoryShareTarget);
@@ -98,11 +99,15 @@ export function AccountModal() {
           nonce: hashedNonce,
           ux_mode: 'popup',
           callback: async (response) => {
-            if (!response.credential) return;
+            if (!response.credential) {
+              setErrorMsg('Google no devolvió una credencial válida. Probá de nuevo.');
+              return;
+            }
             setSigningInGoogle(true);
             setErrorMsg('');
             try {
               await signInWithGoogleIdToken(response.credential, rawNonce);
+              await refreshSession();
             } catch (err) {
               setErrorMsg(
                 err instanceof Error ? err.message : 'No pudimos completar el ingreso con Google.'
@@ -247,14 +252,16 @@ export function AccountModal() {
 
               {/* Native Google Identity Services Button (shows BiblioNEXO directly!) */}
               <div className="space-y-2">
-                <div className="w-full min-h-[46px] flex items-center justify-center rounded-[8px] bg-white border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F] p-1">
-                  {signingInGoogle ? (
-                    <div className="flex items-center gap-2 py-2 text-xs font-display font-bold text-[#0D0D0F]">
+                <div className="relative w-full min-h-[48px] flex items-center justify-center rounded-[8px] bg-white border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F] p-1">
+                  <div
+                    ref={googleBtnRef}
+                    className={`w-full flex justify-center ${signingInGoogle ? 'opacity-30 pointer-events-none' : ''}`}
+                  />
+                  {signingInGoogle && (
+                    <div className="absolute inset-0 flex items-center justify-center gap-2 bg-white/85 rounded-[6px] text-xs font-display font-bold text-[#0D0D0F]">
                       <Loader2 className="w-4 h-4 animate-spin text-[#901D78]" />
                       Ingresando con Google...
                     </div>
-                  ) : (
-                    <div ref={googleBtnRef} className="w-full flex justify-center" />
                   )}
                 </div>
 

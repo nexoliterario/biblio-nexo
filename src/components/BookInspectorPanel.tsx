@@ -25,6 +25,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { buildReviewShareUrl } from '../services/cloudSync';
 import {
   fetchCommunityReviewsForBook,
+  findDuplicateBook,
   publishBookReview,
   toggleReviewLike,
   type CommunityReview,
@@ -78,6 +79,7 @@ export function BookInspectorPanel() {
   const isVisitor = Boolean(viewingProfile);
   const activeBooks = isVisitor ? viewingBooks : myBooks;
   const book = activeBooks.find((b) => b.id === selectedBookId);
+  const alreadyInMyLibrary = Boolean(isVisitor && book && findDuplicateBook(myBooks, book));
 
   useEffect(() => {
     if (!book) return;
@@ -239,13 +241,20 @@ export function BookInspectorPanel() {
         {isVisitor && (
           <button
             type="button"
-            disabled={copiedToShelf}
+            disabled={copiedToShelf || alreadyInMyLibrary}
             onClick={handleCopyToMyShelf}
             className={`nexo-btn w-full py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 ${
-              copiedToShelf ? 'bg-emerald-100 text-emerald-900' : 'nexo-btn-yellow'
+              copiedToShelf || alreadyInMyLibrary
+                ? 'bg-emerald-100 text-emerald-900 cursor-default'
+                : 'nexo-btn-yellow'
             }`}
           >
-            {copiedToShelf ? (
+            {alreadyInMyLibrary ? (
+              <>
+                <Check className="w-4 h-4" />
+                Ya está en tu biblioteca
+              </>
+            ) : copiedToShelf ? (
               <>
                 <Check className="w-4 h-4" />
                 ¡Sumado a tus pendientes!

@@ -49,6 +49,38 @@ export function computeBookKey(book: Pick<Book, 'nexoId' | 'isbn' | 'title' | 'a
   return `title:${norm(book.title)}::${norm(book.author || '')}`;
 }
 
+/**
+ * Finds an existing duplicate book in a user's library by nexoId, ISBN, or normalized title+author.
+ */
+export function findDuplicateBook(
+  books: Book[],
+  candidate: Pick<Book, 'nexoId' | 'isbn' | 'title' | 'author'>
+): Book | undefined {
+  const candTitle = norm(candidate.title || '');
+  if (!candTitle && !candidate.nexoId && !candidate.isbn) return undefined;
+
+  const candAuthor = norm(candidate.author || '');
+  const candIsbn = (candidate.isbn || '').replace(/[^0-9Xx]/g, '');
+  const candKey = computeBookKey(candidate);
+
+  return books.find((b) => {
+    if (candidate.nexoId && b.nexoId && candidate.nexoId === b.nexoId) return true;
+    const bIsbn = (b.isbn || '').replace(/[^0-9Xx]/g, '');
+    if (candIsbn.length >= 10 && bIsbn.length >= 10 && candIsbn === bIsbn) return true;
+    if (computeBookKey(b) === candKey) return true;
+
+    // Also match exact normalized title when author matches or one side is unknown
+    const bTitle = norm(b.title || '');
+    if (candTitle.length >= 3 && bTitle === candTitle) {
+      const bAuthor = norm(b.author || '');
+      const unknownA = !candAuthor || candAuthor === 'autor desconocido';
+      const unknownB = !bAuthor || bAuthor === 'autor desconocido';
+      if (unknownA || unknownB || candAuthor === bAuthor) return true;
+    }
+    return false;
+  });
+}
+
 export function countSharedBooks(myBooks: Book[], theirBooks: Book[]): number {
   const myKeys = new Set(myBooks.map((b) => computeBookKey(b)));
   let shared = 0;

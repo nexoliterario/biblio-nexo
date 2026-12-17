@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ExternalLink, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { findDuplicateBook } from '../services/socialService';
 
 const CATEGORIES = [
   { id: 'all', label: 'Todos' },
@@ -32,11 +33,6 @@ export function NexoCatalogModal() {
     }
   }, [isOpen, catalogSource, syncNexoCatalog]);
 
-  const ownedNexoIds = useMemo(
-    () => new Set(books.filter((b) => b.nexoId).map((b) => b.nexoId!)),
-    [books]
-  );
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return nexoCatalog.filter((item) => {
@@ -51,7 +47,9 @@ export function NexoCatalogModal() {
   }, [nexoCatalog, query, activeCategory]);
 
   const handleAddFeatured = () => {
-    const featured = nexoCatalog.filter((b) => !ownedNexoIds.has(b.id)).slice(0, 5);
+    const featured = nexoCatalog
+      .filter((b) => !findDuplicateBook(books, { nexoId: b.id, title: b.title, author: b.author }))
+      .slice(0, 5);
     featured.forEach((item, idx) => {
       addNexoBook(item, idx % 3);
     });
@@ -144,7 +142,12 @@ export function NexoCatalogModal() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map((item) => {
-                const isAdded = ownedNexoIds.has(item.id);
+                const existingBook = findDuplicateBook(books, {
+                  nexoId: item.id,
+                  title: item.title,
+                  author: item.author,
+                });
+                const isAdded = Boolean(existingBook);
                 return (
                   <div
                     key={item.id}
@@ -190,8 +193,7 @@ export function NexoCatalogModal() {
                       {isAdded ? (
                         <button
                           onClick={() => {
-                            const existing = books.find((b) => b.nexoId === item.id);
-                            if (existing) selectBook(existing.id);
+                            if (existingBook) selectBook(existingBook.id);
                             setOpen(false);
                           }}
                           className="px-3 py-1.5 rounded-[6px] bg-[#EAE5D7] border-2 border-[#0D0D0F] text-xs font-display font-bold text-[#0D0D0F] flex items-center gap-1 cursor-pointer"

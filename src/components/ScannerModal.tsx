@@ -28,6 +28,7 @@ import {
   searchBooksWithNexoPriority,
   type RecognizedBookMetadata,
 } from '../services/bookRecognition';
+import { findDuplicateBook } from '../services/socialService';
 
 type Step = 'capture' | 'crop' | 'details';
 type BookFace = 'front' | 'spine' | 'back';
@@ -74,6 +75,7 @@ export function ScannerModal() {
   const setOpen = useLibraryStore((s) => s.setScannerOpen);
   const addBook = useLibraryStore((s) => s.addBook);
   const updateBook = useLibraryStore((s) => s.updateBook);
+  const selectBook = useLibraryStore((s) => s.selectBook);
   const nexoCatalog = useLibraryStore((s) => s.nexoCatalog);
   const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
   const setSettingsOpen = useLibraryStore((s) => s.setSettingsOpen);
@@ -473,9 +475,37 @@ export function ScannerModal() {
     setSearchResults([]);
   };
 
+  const duplicateBook = useMemo(() => {
+    if (editingBook || !title.trim()) return undefined;
+    return findDuplicateBook(books, { nexoId, isbn, title, author });
+  }, [editingBook, books, nexoId, isbn, title, author]);
+
   const handleSaveBook = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+
+    // Prevent duplicates: update existing book with new scanned textures/metadata instead
+    if (duplicateBook) {
+      updateBook(duplicateBook.id, {
+        title: title.trim(),
+        author: author.trim() || duplicateBook.author,
+        publisher: publisher.trim() || duplicateBook.publisher,
+        synopsis: synopsis.trim() || duplicateBook.synopsis,
+        pageCount: Math.max(40, Number(pageCount) || duplicateBook.pageCount),
+        isbn: isbn.trim() || duplicateBook.isbn,
+        coverDataUrl: coverDataUrl || duplicateBook.coverDataUrl,
+        spineDataUrl: spineDataUrl || duplicateBook.spineDataUrl,
+        backCoverDataUrl: backCoverDataUrl || duplicateBook.backCoverDataUrl,
+        spineColor,
+        accentColor,
+        textColor,
+        sprayedEdgeColor: sprayedEdgeColor || duplicateBook.sprayedEdgeColor,
+      });
+      selectBook(duplicateBook.id);
+      handleClose();
+      return;
+    }
+
     addBook({
       title: title.trim(),
       author: author.trim() || 'Autor desconocido',
@@ -1066,6 +1096,30 @@ export function ScannerModal() {
               </div>
             )}
 
+            {duplicateBook && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#F5D000]/25 border-2 border-[#0D0D0F] rounded-[10px] px-4 py-3 text-xs">
+                <div>
+                  <p className="font-display font-bold text-[#0D0D0F]">
+                    Ya tenés “{duplicateBook.title}” en tu biblioteca (Estante{' '}
+                    {duplicateBook.shelfIndex + 1}).
+                  </p>
+                  <p className="text-[#5A5A66] mt-0.5">
+                    Al guardar se actualizarán las fotos y datos de ese ejemplar sin duplicarlo.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectBook(duplicateBook.id);
+                    handleClose();
+                  }}
+                  className="nexo-btn bg-white text-[#0D0D0F] px-3 py-1.5 text-[11px] shrink-0"
+                >
+                  Ver en mi estante
+                </button>
+              </div>
+            )}
+
             {/* Quick Nexo + Google Books search */}
             <div className="space-y-2">
               <label className="font-mono-nexo text-[11px] font-bold text-[#901D78] uppercase tracking-[0.09em]">
@@ -1302,7 +1356,7 @@ export function ScannerModal() {
                 className="nexo-btn nexo-btn-primary px-5 py-2.5 text-sm flex items-center gap-2"
               >
                 <Check className="w-4 h-4" />
-                Agregar modelo 3D a BiblioNexo
+                {duplicateBook ? 'Actualizar mi libro existente' : 'Agregar modelo 3D a BiblioNexo'}
               </button>
             </div>
           </form>

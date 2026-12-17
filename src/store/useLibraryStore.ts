@@ -15,6 +15,7 @@ import {
   DECOR_CATALOG,
   type AchievementStatus,
 } from '../utils/achievements';
+import { findDuplicateBook } from '../services/socialService';
 import { generateEditorialCover } from '../utils/sampleCovers';
 import {
   fetchLiveNexoCatalog,
@@ -476,6 +477,11 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       addBook: (bookData) => {
+        const existing = findDuplicateBook(get().books, bookData);
+        if (existing) {
+          set({ selectedBookId: existing.id });
+          return existing.id;
+        }
         const profile = get().profile;
         const prefix = profile ? profile.id.slice(0, 8) : 'book';
         const id = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -508,7 +514,11 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       addNexoBook: (item, preferredShelf) => {
-        const existing = get().books.find((b) => b.nexoId === item.id);
+        const existing = findDuplicateBook(get().books, {
+          nexoId: item.id,
+          title: item.title,
+          author: item.author,
+        });
         if (existing) {
           set({ selectedBookId: existing.id });
           return existing.id;
@@ -543,6 +553,10 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       copyBookToMyShelf: (source) => {
+        const existing = findDuplicateBook(get().books, source);
+        if (existing) {
+          return existing.id;
+        }
         const counts = [0, 1, 2].map(
           (idx) => get().books.filter((b) => b.shelfIndex === idx).length
         );

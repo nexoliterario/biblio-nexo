@@ -112,7 +112,7 @@ export async function fetchCommunityReviewsForBook(
   const { data, error } = await supabase
     .from('book_reviews')
     .select(
-      'id, book_key, book_id, book_title, book_author, book_cover_url, user_id, rating, review_text, has_spoiler, created_at, profiles(username, display_name, avatar_url), review_likes(user_id)'
+      'id, book_key, book_id, book_title, book_author, book_cover_url, user_id, rating, review_text, has_spoiler, created_at, profiles:profiles!book_reviews_user_id_fkey(username, display_name, avatar_url), review_likes(user_id)'
     )
     .eq('book_key', key)
     .order('created_at', { ascending: false })
@@ -187,7 +187,7 @@ export async function fetchRecentCommunityReviews(
   const { data, error } = await supabase
     .from('book_reviews')
     .select(
-      'id, book_key, book_id, book_title, book_author, book_cover_url, user_id, rating, review_text, has_spoiler, created_at, profiles(username, display_name, avatar_url), review_likes(user_id)'
+      'id, book_key, book_id, book_title, book_author, book_cover_url, user_id, rating, review_text, has_spoiler, created_at, profiles:profiles!book_reviews_user_id_fkey(username, display_name, avatar_url), review_likes(user_id)'
     )
     .order('created_at', { ascending: false })
     .limit(limit);

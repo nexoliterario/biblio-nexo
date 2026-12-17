@@ -70,6 +70,7 @@ export function BookInspectorPanel() {
   const [hasSpoiler, setHasSpoiler] = useState(false);
   const [publishingReview, setPublishingReview] = useState(false);
   const [publishedOk, setPublishedOk] = useState(false);
+  const [reviewError, setReviewError] = useState('');
   const [revealedSpoilers, setRevealedSpoilers] = useState<Set<string>>(new Set());
 
   const isVisitor = Boolean(viewingProfile);
@@ -146,6 +147,7 @@ export function BookInspectorPanel() {
     }
     setPublishingReview(true);
     setPublishedOk(false);
+    setReviewError('');
     try {
       if (!isVisitor) {
         updateBook(book.id, { review: reviewDraft.trim() });
@@ -161,6 +163,8 @@ export function BookInspectorPanel() {
       setCommunityReviews(updated);
       setPublishedOk(true);
       setTimeout(() => setPublishedOk(false), 2400);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'No se pudo publicar la reseña.');
     } finally {
       setPublishingReview(false);
     }
@@ -364,6 +368,11 @@ export function BookInspectorPanel() {
           </div>
 
           {/* Write / Publish your review */}
+          {reviewError && (
+            <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-700 rounded-[8px] px-3 py-1.5">
+              {reviewError}
+            </p>
+          )}
           <form onSubmit={handlePublishReview} className="space-y-2 bg-white p-3 rounded-[10px] border-2 border-[#0D0D0F]">
             <textarea
               rows={2}

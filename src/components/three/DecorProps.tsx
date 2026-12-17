@@ -269,6 +269,159 @@ export function MoonLamp({ position }: { position: [number, number, number] }) {
   );
 }
 
+/** Unlockable Luminous 1: Glass Firefly Mason Jar with gently bobbing glowing fireflies */
+export function FireflyJar({ position }: { position: [number, number, number] }) {
+  const swarmRef = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    const t = state.clock.getElapsedTime();
+    if (swarmRef.current) {
+      swarmRef.current.rotation.y = t * 0.45;
+      swarmRef.current.position.y = Math.sin(t * 2.1) * 0.014;
+    }
+  });
+
+  const fireflies: Array<[number, number, number]> = [
+    [-0.032, 0.09, 0.02],
+    [0.034, 0.14, -0.02],
+    [-0.012, 0.19, 0.03],
+    [0.022, 0.22, 0.01],
+    [-0.028, 0.15, -0.025],
+  ];
+
+  return (
+    <group position={position}>
+      {/* Wooden coaster base */}
+      <mesh position={[0, 0.012, 0]} castShadow>
+        <cylinderGeometry args={[0.095, 0.1, 0.024, 18]} />
+        <meshStandardMaterial color="#4b2e1b" roughness={0.7} />
+      </mesh>
+      {/* Frosted glass jar body */}
+      <mesh position={[0, 0.145, 0]} castShadow>
+        <cylinderGeometry args={[0.082, 0.085, 0.24, 20]} />
+        <meshStandardMaterial
+          color="#fff9e8"
+          transparent
+          opacity={0.34}
+          roughness={0.12}
+          metalness={0.05}
+        />
+      </mesh>
+      {/* Cork stopper lid */}
+      <mesh position={[0, 0.28, 0]} castShadow>
+        <cylinderGeometry args={[0.062, 0.058, 0.045, 16]} />
+        <meshStandardMaterial color="#b48352" roughness={0.9} />
+      </mesh>
+      {/* Animated glowing fireflies inside */}
+      <group ref={swarmRef}>
+        {fireflies.map((pos, idx) => (
+          <mesh key={idx} position={pos}>
+            <sphereGeometry args={[0.013, 10, 10]} />
+            <meshStandardMaterial
+              color="#fff9c4"
+              emissive="#ffe066"
+              emissiveIntensity={2.8}
+            />
+          </mesh>
+        ))}
+      </group>
+      <pointLight position={[0, 0.16, 0.08]} color="#ffe07d" intensity={1.1} distance={2.6} decay={2} />
+    </group>
+  );
+}
+
+/** Unlockable Luminous 2: Origami Star Night-Lamp on Brass Stand */
+export function StarLamp({ position }: { position: [number, number, number] }) {
+  const starRef = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    const t = state.clock.getElapsedTime();
+    if (starRef.current) {
+      starRef.current.rotation.y = Math.sin(t * 0.5) * 0.15;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Brass base disc */}
+      <mesh position={[0, 0.015, 0]} castShadow>
+        <cylinderGeometry args={[0.085, 0.095, 0.03, 18]} />
+        <meshStandardMaterial color="#c99b3b" metalness={0.78} roughness={0.28} />
+      </mesh>
+      {/* Slender brass stem */}
+      <mesh position={[0, 0.085, 0]} castShadow>
+        <cylinderGeometry args={[0.012, 0.014, 0.12, 10]} />
+        <meshStandardMaterial color="#c99b3b" metalness={0.78} roughness={0.28} />
+      </mesh>
+      {/* Sculpted glowing geometric star (two intersecting octahedrons) */}
+      <group ref={starRef} position={[0, 0.23, 0]}>
+        <mesh castShadow>
+          <octahedronGeometry args={[0.115, 0]} />
+          <meshStandardMaterial
+            color="#fff6dd"
+            emissive="#ffbd59"
+            emissiveIntensity={1.4}
+            roughness={0.4}
+          />
+        </mesh>
+        <mesh rotation={[Math.PI / 4, Math.PI / 4, 0]} castShadow>
+          <octahedronGeometry args={[0.105, 0]} />
+          <meshStandardMaterial
+            color="#fff6dd"
+            emissive="#ffd275"
+            emissiveIntensity={1.25}
+            roughness={0.4}
+          />
+        </mesh>
+      </group>
+      <pointLight position={[0, 0.24, 0.1]} color="#ffc970" intensity={1.15} distance={2.7} decay={2} />
+    </group>
+  );
+}
+
+/** Unlockable Luminous 3: Miniature Neon Open-Book Desk Lamp (Nexo signature magenta-gold glow!) */
+export function NeonBookSign({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Sleek matte black acrylic stand */}
+      <mesh position={[0, 0.02, 0]} castShadow>
+        <boxGeometry args={[0.24, 0.04, 0.09]} />
+        <meshStandardMaterial color="#18171c" roughness={0.4} metalness={0.25} />
+      </mesh>
+      {/* Glowing neon left page arc */}
+      <mesh position={[-0.055, 0.13, 0]} rotation={[0, 0, 0.18]}>
+        <boxGeometry args={[0.11, 0.13, 0.018]} />
+        <meshStandardMaterial
+          color="#ffd4f5"
+          emissive="#d938b4"
+          emissiveIntensity={1.9}
+          roughness={0.2}
+        />
+      </mesh>
+      {/* Glowing neon right page arc */}
+      <mesh position={[0.055, 0.13, 0]} rotation={[0, 0, -0.18]}>
+        <boxGeometry args={[0.11, 0.13, 0.018]} />
+        <meshStandardMaterial
+          color="#fff4c4"
+          emissive="#F5D000"
+          emissiveIntensity={1.75}
+          roughness={0.2}
+        />
+      </mesh>
+      {/* Bright glowing center spine */}
+      <mesh position={[0, 0.12, 0.008]}>
+        <cylinderGeometry args={[0.01, 0.01, 0.14, 10]} />
+        <meshStandardMaterial
+          color="#ffffff"
+          emissive="#ff9ee8"
+          emissiveIntensity={2.2}
+        />
+      </mesh>
+      <pointLight position={[0, 0.17, 0.12]} color="#e566c9" intensity={1.05} distance={2.6} decay={2} />
+    </group>
+  );
+}
+
 /** Unlockable 5: Cute Miniature Reading Cat (BookTok favorite!) */
 export function ReadingCat({ position }: { position: [number, number, number] }) {
   return (

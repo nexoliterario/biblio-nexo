@@ -225,7 +225,6 @@ export function BookInspectorPanel() {
 
   const handleScanSynopsisForBook = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    e.target.value = '';
     if (!file) return;
     setScanningSynopsis(true);
     setSynopsisScanError('');
@@ -242,6 +241,7 @@ export function BookInspectorPanel() {
       );
     } finally {
       setScanningSynopsis(false);
+      e.target.value = '';
     }
   };
 
@@ -431,13 +431,13 @@ export function BookInspectorPanel() {
               <p className="text-xs text-[#5A5A66]">
                 Este libro todavía no tiene sinopsis cargada.
               </p>
-              <label className="nexo-btn nexo-btn-yellow w-full py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
+              <label className="nexo-btn nexo-btn-yellow w-full py-3 px-4 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
                 {scanningSynopsis ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <Camera className="w-4 h-4" />
                 )}
-                {scanningSynopsis ? 'Transcribiendo con Gemini...' : 'Cargar sinopsis (escanear texto)'}
+                {scanningSynopsis ? 'Transcribiendo con Gemini...' : 'Escanear solo texto de la sinopsis'}
                 <input
                   type="file"
                   accept="image/*"

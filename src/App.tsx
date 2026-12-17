@@ -11,6 +11,7 @@ import {
   Menu,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Trophy,
   User,
   Users,
@@ -42,6 +43,8 @@ export function App() {
   const isSettingsOpen = useLibraryStore((s) => s.isSettingsOpen);
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const stepBookcase = useLibraryStore((s) => s.stepBookcase);
+  const decor = useLibraryStore((s) => s.decor);
+  const setPrimaryBookcaseIndex = useLibraryStore((s) => s.setPrimaryBookcaseIndex);
 
   const initCloudAuth = useLibraryStore((s) => s.initCloudAuth);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
@@ -97,6 +100,8 @@ export function App() {
   const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(displayedBooks), [displayedBooks]);
   const activeBookcase = BOOKCASE_MODELS[activeBookcaseIndex] || BOOKCASE_MODELS[0];
   const activeBookcaseStatus = bookcaseUnlocks[activeBookcaseIndex];
+  const primaryBookcaseIndex = (isVisitor ? viewingProfile?.decor?.primaryBookcaseIndex : decor.primaryBookcaseIndex) ?? 0;
+  const isPrimaryBookcase = activeBookcaseIndex === primaryBookcaseIndex;
 
   const sharedCount = useMemo(() => {
     if (!isVisitor || viewingProfile?.id === profile?.id) return 0;
@@ -303,13 +308,18 @@ export function App() {
               <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
             </button>
 
-            {/* Subtle Top-Center Active Bookcase Pill + Lock Hint if Locked */}
+            {/* Subtle Top-Center Active Bookcase Pill + Primary Selector or Lock Hint */}
             <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-1.5">
               <div className="px-3 py-1 rounded-full bg-[#0D0D0F]/45 backdrop-blur-md border border-white/20 text-white flex items-center gap-2">
                 <span className="text-xs">{activeBookcase.emoji}</span>
                 <span className="font-display font-bold text-[11px] tracking-wide">
                   {activeBookcase.name}
                 </span>
+                {isPrimaryBookcase && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#F5D000] text-[#0D0D0F] font-mono-nexo text-[9px] font-bold">
+                    <Star className="w-2.5 h-2.5 fill-current" /> PRINCIPAL
+                  </span>
+                )}
                 <span className="font-mono-nexo text-[9px] text-white/75 uppercase hidden sm:inline">
                   · {activeBookcase.mountedLabel}
                 </span>
@@ -326,6 +336,17 @@ export function App() {
                   ))}
                 </span>
               </div>
+
+              {!isVisitor && activeBookcaseStatus && activeBookcaseStatus.unlocked && !isPrimaryBookcase && (
+                <button
+                  type="button"
+                  onClick={() => setPrimaryBookcaseIndex(activeBookcaseIndex)}
+                  className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-[#0D0D0F]/65 hover:bg-[#F5D000] text-white/90 hover:text-[#0D0D0F] border border-white/25 hover:border-[#0D0D0F] font-mono-nexo text-[10px] font-bold flex items-center gap-1 transition cursor-pointer backdrop-blur-sm"
+                >
+                  <Star className="w-3 h-3" />
+                  Elegir como biblioteca principal
+                </button>
+              )}
 
               {!isVisitor && activeBookcaseStatus && !activeBookcaseStatus.unlocked && (
                 <div className="px-3 py-1 rounded-full bg-[#0D0D0F]/80 border border-[#F5D000]/60 text-[#F5D000] font-mono-nexo text-[10px] flex items-center gap-1.5 shadow-md">

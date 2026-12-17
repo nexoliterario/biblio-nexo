@@ -413,19 +413,23 @@ Extraé con precisión los datos en español y devolvé ÚNICAMENTE un JSON vál
 }
 
 /**
- * Resizes a raw photo file to a crisp high-res JPEG (max 1400px) strictly for temporary
+ * Resizes a raw photo file to a crisp high-res JPEG (max 1280px) strictly for temporary
  * Gemini text transcription (never stored in 3D textures or Supabase Storage).
+ * Uses URL.createObjectURL instead of FileReader so 12MP–48MP mobile camera photos
+ * decode instantaneously without hitting mobile browser memory limits.
  */
 export function prepareHighResTextPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('No se pudo leer la foto.'));
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Imagen inválida.'));
-      img.onload = () => {
-        const maxDim = 1400;
-        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('No se pudo leer la foto de la cámara.'));
+    };
+    img.onload = () => {
+      try {
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
         const w = Math.max(1, Math.round(img.naturalWidth * scale));
         const h = Math.max(1, Math.round(img.naturalHeight * scale));
         const canvas = document.createElement('canvas');
@@ -433,15 +437,20 @@ export function prepareHighResTextPhoto(file: File): Promise<string> {
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(ev.target?.result as string);
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error('No se pudo procesar la imagen en este navegador.'));
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.88));
-      };
-      img.src = ev.target?.result as string;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+        URL.revokeObjectURL(objectUrl);
+        resolve(dataUrl);
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Error al preparar la foto para lectura.'));
+      }
     };
-    reader.readAsDataURL(file);
+    img.src = objectUrl;
   });
 }
 
@@ -481,11 +490,29 @@ export async function transcribeSynopsisFromPhoto(
     return (json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
   }
 
+  // Send BOTH `textPhotoDataUrl` (v2 synopsis mode) AND `backDataUrl` (v1 back-cover mode)
+  // so transcription always works regardless of which Edge Function version is deployed.
   const { data, error } = await supabase.functions.invoke('analyze-book', {
-    body: { mode: 'synopsis', textPhotoDataUrl },
+    body: {
+      mode: 'synopsis',
+      textPhotoDataUrl,
+      backDataUrl: textPhotoDataUrl,
+    },
   });
 
   if (error) throw new Error(error.message || 'No se pudo transcribir el texto.');
-  if (data?.error) throw new Error(String(data.error));
-  return String(data?.synopsis || '').trim();
+
+  let parsed: Record<string, unknown> = {};
+  if (typeof data === 'string') {
+    try {
+      parsed = JSON.parse(data) as Record<string, unknown>;
+    } catch {
+      return data.trim();
+    }
+  } else if (data && typeof data === 'object') {
+    parsed = data as Record<string, unknown>;
+  }
+
+  if (parsed.error) throw new Error(String(parsed.error));
+  return String(parsed.synopsis || '').trim();
 }

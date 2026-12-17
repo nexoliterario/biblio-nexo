@@ -7,6 +7,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Sun,
   Trophy,
   Wallpaper,
@@ -48,6 +49,7 @@ export function SettingsDrawer() {
   const setWallpaperId = useLibraryStore((s) => s.setWallpaperId);
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const setActiveBookcaseIndex = useLibraryStore((s) => s.setActiveBookcaseIndex);
+  const setPrimaryBookcaseIndex = useLibraryStore((s) => s.setPrimaryBookcaseIndex);
   const toggleDecor = useLibraryStore((s) => s.toggleDecor);
   const setDecorPlacement = useLibraryStore((s) => s.setDecorPlacement);
   const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
@@ -61,6 +63,7 @@ export function SettingsDrawer() {
 
   const currentWoodFinish: WoodFinishId = decor.woodFinish || 'dark-wood';
   const currentWallpaper: WallpaperId = decor.wallpaperId || 'plain';
+  const primaryBookcaseIndex = decor.primaryBookcaseIndex ?? 0;
 
   const availableDecorIds: MovableDecorId[] = [
     ...BASE_DECOR_IDS,
@@ -532,39 +535,64 @@ export function SettingsDrawer() {
               </div>
             </div>
 
-            {/* 4. Quick Jump between Bookcase Models */}
+            {/* 4. Quick Jump & Primary Bookcase Selector */}
             <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
               <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
-                Bibliotecas en la habitación
+                Bibliotecas y vista principal
               </h3>
+              <p className="text-[11px] text-[#5A5A66]">
+                Elegí con ⭐ cuál biblioteca se muestra primero cuando vos o tus amigos abren tu perfil.
+              </p>
               <div className="grid grid-cols-2 gap-2">
                 {bookcaseUnlocks.map((bc) => {
                   const active = activeBookcaseIndex === bc.index;
+                  const isPrimary = primaryBookcaseIndex === bc.index;
                   return (
-                    <button
+                    <div
                       key={bc.id}
-                      type="button"
-                      onClick={() => setActiveBookcaseIndex(bc.index)}
-                      className={`px-2.5 py-2 rounded-[10px] border-2 border-[#0D0D0F] text-left transition cursor-pointer ${
+                      className={`rounded-[10px] border-2 border-[#0D0D0F] p-2 transition flex flex-col justify-between gap-1.5 ${
                         active
                           ? 'bg-[#0D0D0F] text-[#F5D000] shadow-[3px_3px_0_#901D78]'
-                          : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
+                          : 'bg-white text-[#1C1C22]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-display font-bold truncate">
-                          {bc.emoji} {bc.shortName}
-                        </span>
-                        {!bc.unlocked && <Lock className="w-3 h-3 shrink-0 opacity-70" />}
-                      </div>
-                      <span
-                        className={`block font-mono-nexo text-[9px] mt-0.5 ${
-                          active ? 'text-white/75' : 'text-[#5A5A66]'
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() => setActiveBookcaseIndex(bc.index)}
+                        className="text-left cursor-pointer"
                       >
-                        {bc.mountedLabel}
-                      </span>
-                    </button>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-display font-bold truncate">
+                            {bc.emoji} {bc.shortName}
+                          </span>
+                          {!bc.unlocked && <Lock className="w-3 h-3 shrink-0 opacity-70" />}
+                        </div>
+                        <span
+                          className={`block font-mono-nexo text-[9px] mt-0.5 ${
+                            active ? 'text-white/75' : 'text-[#5A5A66]'
+                          }`}
+                        >
+                          {bc.mountedLabel}
+                        </span>
+                      </button>
+
+                      {bc.unlocked && (
+                        <button
+                          type="button"
+                          onClick={() => setPrimaryBookcaseIndex(bc.index)}
+                          className={`w-full py-1 px-1.5 rounded-[5px] border font-mono-nexo text-[9px] font-bold flex items-center justify-center gap-1 cursor-pointer transition ${
+                            isPrimary
+                              ? 'bg-[#F5D000] text-[#0D0D0F] border-[#0D0D0F]'
+                              : active
+                              ? 'bg-white/10 text-white border-white/25 hover:bg-[#F5D000] hover:text-[#0D0D0F]'
+                              : 'bg-[#F4F1E8] text-[#5A5A66] border-[#0D0D0F]/30 hover:bg-[#F5D000] hover:text-[#0D0D0F]'
+                          }`}
+                        >
+                          <Star className={`w-2.5 h-2.5 ${isPrimary ? 'fill-current' : ''}`} />
+                          {isPrimary ? 'PRINCIPAL' : 'Hacer principal'}
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>

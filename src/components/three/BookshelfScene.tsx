@@ -36,11 +36,14 @@ import {
   CeramicMug,
   CozyCandle,
   FairyLights,
+  FireflyJar,
   GoldenHourglass,
   GoldenQuillTrophy,
   MoonLamp,
+  NeonBookSign,
   PottedPlant,
   ReadingCat,
+  StarLamp,
 } from './DecorProps';
 import { DECOR_CATALOG } from '../../utils/achievements';
 
@@ -246,6 +249,9 @@ const DECOR_HALF_WIDTH: Record<MovableDecorId, number> = {
   crystal: 0.15,
   hourglass: 0.13,
   moonLamp: 0.16,
+  fireflyJar: 0.14,
+  starLamp: 0.15,
+  neonBook: 0.16,
   cat: 0.14,
   quill: 0.15,
 };
@@ -258,6 +264,9 @@ const ALL_DECOR_IDS: MovableDecorId[] = [
   'crystal',
   'hourglass',
   'moonLamp',
+  'fireflyJar',
+  'starLamp',
+  'neonBook',
   'cat',
   'quill',
 ];
@@ -533,6 +542,15 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
       )}
       {decorWorldPositions.has('moonLamp') && (
         <MoonLamp position={decorWorldPositions.get('moonLamp')!.position} />
+      )}
+      {decorWorldPositions.has('fireflyJar') && (
+        <FireflyJar position={decorWorldPositions.get('fireflyJar')!.position} />
+      )}
+      {decorWorldPositions.has('starLamp') && (
+        <StarLamp position={decorWorldPositions.get('starLamp')!.position} />
+      )}
+      {decorWorldPositions.has('neonBook') && (
+        <NeonBookSign position={decorWorldPositions.get('neonBook')!.position} />
       )}
       {decorWorldPositions.has('cat') && (
         <ReadingCat position={decorWorldPositions.get('cat')!.position} />

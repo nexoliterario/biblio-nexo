@@ -158,6 +158,7 @@ export function ScannerModal() {
   const [searchResults, setSearchResults] = useState<RecognizedBookMetadata[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isTranscribingSynopsis, setIsTranscribingSynopsis] = useState(false);
+  const [synopsisScanStatus, setSynopsisScanStatus] = useState('');
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -506,24 +507,27 @@ export function ScannerModal() {
 
   const handleTranscribeSynopsisPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    e.target.value = '';
     if (!file) return;
     setIsTranscribingSynopsis(true);
+    setSynopsisScanStatus('Leyendo y transcribiendo sinopsis con Gemini IA...');
     setAnalysisNote('Transcribiendo sinopsis en alta definición con Gemini...');
     try {
       const text = await transcribeSynopsisFromPhoto(file, geminiApiKey);
       if (text) {
         setSynopsis(text);
+        setSynopsisScanStatus('✓ ¡Sinopsis transcrita limpiamente!');
         setAnalysisNote('¡Sinopsis transcrita limpiamente!');
       } else {
+        setSynopsisScanStatus('No se detectó texto claro. Probá acercando un poco más la cámara.');
         setAnalysisNote('No pudimos leer texto claro en esa foto. Probá acercando un poco más.');
       }
     } catch (err) {
-      setAnalysisNote(
-        err instanceof Error ? err.message : 'No se pudo transcribir la sinopsis.'
-      );
+      const msg = err instanceof Error ? err.message : 'No se pudo transcribir la sinopsis.';
+      setSynopsisScanStatus(`Error: ${msg}`);
+      setAnalysisNote(msg);
     } finally {
       setIsTranscribingSynopsis(false);
+      e.target.value = '';
     }
   };
 
@@ -1462,32 +1466,51 @@ export function ScannerModal() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
-                      Sinopsis
-                    </label>
-                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[#F5D000] border border-[#0D0D0F] text-[10px] font-display font-bold text-[#0D0D0F] hover:bg-[#E5C200] cursor-pointer">
-                      {isTranscribingSynopsis ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Camera className="w-3 h-3" />
-                      )}
-                      {isTranscribingSynopsis ? 'Leyendo...' : 'Escanear solo texto'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleTranscribeSynopsisPhoto}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
+                <div className="space-y-2">
+                  <label className="font-mono-nexo text-[10px] uppercase text-[#5A5A66] block">
+                    Sinopsis
+                  </label>
+
+                  {/* Big, prominent button to scan synopsis text directly */}
+                  <label className="nexo-btn nexo-btn-yellow w-full py-2.5 px-3.5 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
+                    {isTranscribingSynopsis ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <Camera className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {isTranscribingSynopsis
+                        ? 'Transcribiendo texto con Gemini...'
+                        : 'Escanear solo texto de la sinopsis'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleTranscribeSynopsisPhoto}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {synopsisScanStatus && (
+                    <p
+                      className={`text-[11px] font-medium px-2.5 py-1.5 rounded-[6px] border ${
+                        synopsisScanStatus.startsWith('Error:')
+                          ? 'bg-red-50 border-red-400 text-red-700'
+                          : synopsisScanStatus.startsWith('✓')
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                          : 'bg-[#F7EAF4] border-[#901D78]/40 text-[#6D145B]'
+                      }`}
+                    >
+                      {synopsisScanStatus}
+                    </p>
+                  )}
+
                   <textarea
                     rows={4}
                     value={synopsis}
                     onChange={(e) => setSynopsis(e.target.value)}
-                    placeholder="La sinopsis aparecerá acá automáticamente o podés escanear solo el texto..."
+                    placeholder="La sinopsis aparecerá acá automáticamente o tocá el botón amarillo para sacarle foto al texto..."
                     className="w-full rounded-[8px] bg-white border-2 border-[#0D0D0F] px-3 py-2 text-sm text-[#1C1C22] focus:outline-none focus:border-[#901D78] resize-none"
                   />
                 </div>

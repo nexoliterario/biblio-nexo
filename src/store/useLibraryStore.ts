@@ -103,6 +103,7 @@ interface LibraryState {
   deleteBook: (id: string) => void;
   selectBook: (id: string | null) => void;
   setActiveBookcaseIndex: (index: number) => void;
+  setPrimaryBookcaseIndex: (index: number) => void;
   stepBookcase: (delta: -1 | 1) => void;
   moveBookOrder: (id: string, direction: 'left' | 'right') => void;
   moveBookToShelf: (id: string, shelfIndex: number) => void;
@@ -396,12 +397,17 @@ export const useLibraryStore = create<LibraryState>()(
           const cloudBooks = await fetchUserBooksCloud(user.id);
 
           if (cloudBooks.length > 0) {
+            const primaryIdx = Math.max(
+              0,
+              Math.min(BOOKCASE_MODELS.length - 1, profile.decor?.primaryBookcaseIndex ?? 0)
+            );
             set({
               profile,
               userEmail: user.email || null,
               books: cloudBooks,
               themeId: profile.themeId,
               decor: profile.decor,
+              activeBookcaseIndex: get().viewingProfile ? get().activeBookcaseIndex : primaryIdx,
               isAuthReady: true,
             });
           } else {
@@ -461,12 +467,25 @@ export const useLibraryStore = create<LibraryState>()(
             });
             return;
           }
+          const focusedBook = focusBookId
+            ? result.books.find((b) => b.id === focusBookId)
+            : undefined;
+          const visitorStartBookcase = focusedBook
+            ? getBookcaseIndexFromShelf(focusedBook.shelfIndex)
+            : Math.max(
+                0,
+                Math.min(
+                  BOOKCASE_MODELS.length - 1,
+                  result.profile.decor?.primaryBookcaseIndex ?? 0
+                )
+              );
           set({
             viewingProfile: result.profile,
             viewingBooks: result.books,
             viewingError: null,
             isLoadingPublicView: false,
             selectedBookId: focusBookId || null,
+            activeBookcaseIndex: visitorStartBookcase,
           });
         } catch {
           set({
@@ -479,11 +498,16 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       exitPublicLibrary: () => {
+        const myPrimary = Math.max(
+          0,
+          Math.min(BOOKCASE_MODELS.length - 1, get().decor.primaryBookcaseIndex ?? 0)
+        );
         set({
           viewingProfile: null,
           viewingBooks: [],
           viewingError: null,
           selectedBookId: null,
+          activeBookcaseIndex: myPrimary,
         });
         if (window.location.hash.startsWith('#/@')) {
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -665,6 +689,19 @@ export const useLibraryStore = create<LibraryState>()(
       setActiveBookcaseIndex: (index) => {
         const clamped = Math.max(0, Math.min(BOOKCASE_MODELS.length - 1, index));
         set({ activeBookcaseIndex: clamped, selectedBookId: null });
+      },
+
+      setPrimaryBookcaseIndex: (index) => {
+        const clamped = Math.max(0, Math.min(BOOKCASE_MODELS.length - 1, index));
+        const current = get().decor;
+        const nextDecor: DecorSettings = { ...current, primaryBookcaseIndex: clamped };
+        set({ decor: nextDecor, activeBookcaseIndex: clamped });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
       },
 
       stepBookcase: (delta) => {
@@ -854,6 +891,15 @@ export const useLibraryStore = create<LibraryState>()(
         geminiApiKey: state.geminiApiKey,
         unlockedAchievementIds: state.unlockedAchievementIds,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state && !state.viewingProfile) {
+          const primaryIdx = Math.max(
+            0,
+            Math.min(BOOKCASE_MODELS.length - 1, state.decor?.primaryBookcaseIndex ?? 0)
+          );
+          state.activeBookcaseIndex = primaryIdx;
+        }
+      },
     }
   )
 );

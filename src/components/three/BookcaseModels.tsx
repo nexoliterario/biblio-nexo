@@ -134,6 +134,7 @@ export function ClassicBookcaseMesh({
 export function FloatingShelvesMesh({
   woodTexture,
   woodRoughness,
+  isNight,
 }: BookcaseMeshProps) {
   const depth = 0.54;
   const wallAttachZ = WALL_Z + 0.02;
@@ -150,6 +151,53 @@ export function FloatingShelvesMesh({
 
   return (
     <group>
+      {/* Minimalist Architectural Wall Sconce / Gallery Lamp above Floating Shelves (turns on ONLY at night!) */}
+      <group position={[0.42, 2.94, wallAttachZ]}>
+        {/* Wall backplate */}
+        <mesh position={[0, 0, 0.015]} castShadow>
+          <boxGeometry args={[0.34, 0.09, 0.03]} />
+          <meshStandardMaterial color="#1f1d22" metalness={0.55} roughness={0.35} />
+        </mesh>
+        {/* Horizontal brass-dark arm extending over shelves */}
+        <mesh position={[0, 0.01, 0.22]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.014, 0.014, 0.42, 10]} />
+          <meshStandardMaterial color="#b89352" metalness={0.78} roughness={0.28} />
+        </mesh>
+        {/* Sleek linear picture-light hood */}
+        <mesh position={[0, -0.01, 0.42]} castShadow>
+          <boxGeometry args={[0.92, 0.055, 0.12]} />
+          <meshStandardMaterial color="#1f1d22" metalness={0.5} roughness={0.35} />
+        </mesh>
+        {/* Warm light diffuser strip (off during Day/Sunset, glowing warm golden at Night!) */}
+        <mesh position={[0, -0.04, 0.42]}>
+          <boxGeometry args={[0.84, 0.018, 0.075]} />
+          <meshStandardMaterial
+            color={isNight ? '#fff5d6' : '#d8d4c8'}
+            emissive={isNight ? '#ffca68' : '#000000'}
+            emissiveIntensity={isNight ? 3.2 : 0}
+            roughness={0.25}
+          />
+        </mesh>
+        {isNight && (
+          <>
+            <pointLight
+              position={[0, -0.18, 0.46]}
+              intensity={2.4}
+              color="#ffd280"
+              distance={6.0}
+              decay={1.5}
+            />
+            <pointLight
+              position={[-0.35, -1.0, 0.55]}
+              intensity={0.95}
+              color="#ffd694"
+              distance={5.2}
+              decay={1.7}
+            />
+          </>
+        )}
+      </group>
+
       {tiers.map((tier, idx) => {
         const w = tier.maxX - tier.minX;
         const cx = (tier.minX + tier.maxX) / 2;
@@ -297,7 +345,8 @@ export function LedCabinetMesh({
   const cabinetCenterY = (cabinetBottom + cabinetTop) / 2;
 
   const shelfYs = [1.88, 1.02, 0.16, -0.68];
-  const ledStripYs = [2.73, 1.80, 0.94, 0.08]; // under roof & under each upper shelf
+  // Roof plank bottom face is at 2.71 -> place first LED strip cleanly underneath at 2.695!
+  const ledStripYs = [2.695, 1.795, 0.935, 0.075];
   const ledIntensity = isNight ? 2.6 : 1.7;
 
   return (
@@ -366,12 +415,19 @@ export function LedCabinetMesh({
         </mesh>
       ))}
 
-      {/* Warm interior LED wash light */}
+      {/* Warm interior LED wash lights covering all 4 shelves including the 1st top shelf */}
+      <pointLight
+        position={[0, 2.48, centerZ + 0.18]}
+        intensity={isNight ? 1.35 : 0.7}
+        color="#ffd794"
+        distance={4.2}
+        decay={1.8}
+      />
       <pointLight
         position={[0, 1.35, centerZ + 0.22]}
-        intensity={isNight ? 1.5 : 0.75}
+        intensity={isNight ? 1.45 : 0.72}
         color="#ffd794"
-        distance={5.2}
+        distance={5.0}
         decay={1.8}
       />
       <pointLight

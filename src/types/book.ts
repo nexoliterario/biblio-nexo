@@ -60,6 +60,9 @@ export type MovableDecorId =
   | 'crystal'
   | 'hourglass'
   | 'moonLamp'
+  | 'fireflyJar'
+  | 'starLamp'
+  | 'neonBook'
   | 'cat'
   | 'quill';
 
@@ -77,11 +80,15 @@ export interface DecorSettings {
   crystal?: boolean;
   hourglass?: boolean;
   moonLamp?: boolean;
+  fireflyJar?: boolean;
+  starLamp?: boolean;
+  neonBook?: boolean;
   cat?: boolean;
   quill?: boolean;
   placements?: Partial<Record<MovableDecorId, DecorPlacement>>;
   woodFinish?: WoodFinishId;
   wallpaperId?: WallpaperId;
+  primaryBookcaseIndex?: number;
 }
 
 export interface WoodFinishMeta {

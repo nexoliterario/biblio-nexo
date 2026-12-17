@@ -87,6 +87,7 @@ export interface DecorSettings {
   quill?: boolean;
   placements?: Partial<Record<MovableDecorId, DecorPlacement>>;
   woodFinish?: WoodFinishId;
+  bookcaseWoodFinishes?: Partial<Record<BookcaseModelId, WoodFinishId>>;
   wallpaperId?: WallpaperId;
   primaryBookcaseIndex?: number;
 }

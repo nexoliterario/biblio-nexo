@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  BookOpen,
   Check,
   KeyRound,
   Lock,
@@ -50,20 +51,27 @@ export function SettingsDrawer() {
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const setActiveBookcaseIndex = useLibraryStore((s) => s.setActiveBookcaseIndex);
   const setPrimaryBookcaseIndex = useLibraryStore((s) => s.setPrimaryBookcaseIndex);
+  const moveAllBooksToPrimaryBookcase = useLibraryStore((s) => s.moveAllBooksToPrimaryBookcase);
+  const moveAllDecorToPrimaryBookcase = useLibraryStore((s) => s.moveAllDecorToPrimaryBookcase);
   const toggleDecor = useLibraryStore((s) => s.toggleDecor);
   const setDecorPlacement = useLibraryStore((s) => s.setDecorPlacement);
   const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
   const setGeminiApiKey = useLibraryStore((s) => s.setGeminiApiKey);
   const resetDemoLibrary = useLibraryStore((s) => s.resetDemoLibrary);
 
+  const [bulkFeedback, setBulkFeedback] = useState<'books' | 'decor' | null>(null);
+
   const achievements = useMemo(() => computeAchievements(books), [books]);
   const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(books), [books]);
   const unlockedSet = useMemo(() => getUnlockedDecorSet(books), [books]);
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
 
-  const currentWoodFinish: WoodFinishId = decor.woodFinish || 'dark-wood';
+  const activeBookcaseModel = BOOKCASE_MODELS[activeBookcaseIndex] || BOOKCASE_MODELS[0];
+  const currentWoodFinish: WoodFinishId =
+    decor.bookcaseWoodFinishes?.[activeBookcaseModel.id] || decor.woodFinish || 'dark-wood';
   const currentWallpaper: WallpaperId = decor.wallpaperId || 'plain';
   const primaryBookcaseIndex = decor.primaryBookcaseIndex ?? 0;
+  const primaryBookcaseModel = BOOKCASE_MODELS[primaryBookcaseIndex] || BOOKCASE_MODELS[0];
 
   const availableDecorIds: MovableDecorId[] = [
     ...BASE_DECOR_IDS,
@@ -136,6 +144,44 @@ export function SettingsDrawer() {
       <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
         {tab === 'decor' && (
           <>
+            {/* Quick Bulk Actions for Primary Bookcase */}
+            <div className="rounded-[10px] border-2 border-[#0D0D0F] bg-[#EAE5D7]/80 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-nexo text-[10px] font-bold uppercase tracking-wider text-[#901D78] flex items-center gap-1">
+                  <Star className="w-3 h-3 fill-current" />
+                  Biblioteca principal: {primaryBookcaseModel.shortName}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    moveAllBooksToPrimaryBookcase();
+                    setBulkFeedback('books');
+                    setTimeout(() => setBulkFeedback(null), 2200);
+                  }}
+                  className="nexo-btn nexo-btn-yellow py-2 px-2 text-[11px] flex items-center justify-center gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>{bulkFeedback === 'books' ? '¡Guardados!' : 'Guardar todos los libros'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    moveAllDecorToPrimaryBookcase();
+                    setBulkFeedback('decor');
+                    setTimeout(() => setBulkFeedback(null), 2200);
+                  }}
+                  className="nexo-btn bg-white text-[#0D0D0F] hover:bg-[#F7EAF4] py-2 px-2 text-[11px] flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#901D78] shrink-0" />
+                  <span>
+                    {bulkFeedback === 'decor' ? '¡Guardados!' : 'Guardar todos los adornos'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
             {/* Top Fairy Lights */}
             <button
               onClick={() => toggleDecor('fairyLights')}
@@ -468,12 +514,17 @@ export function SettingsDrawer() {
               </p>
             </div>
 
-            {/* 2. Wood Color Finish */}
+            {/* 2. Wood Color Finish (Per Active Bookcase!) */}
             <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
-              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78] flex items-center gap-1.5">
-                <Palette className="w-3.5 h-3.5" />
-                Color de la madera
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78] flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5" />
+                  Color de la madera
+                </h3>
+                <span className="font-mono-nexo text-[10px] px-2 py-0.5 rounded bg-[#0D0D0F] text-[#F5D000]">
+                  {activeBookcaseModel.emoji} {activeBookcaseModel.shortName}
+                </span>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 {(Object.keys(WOOD_FINISHES) as WoodFinishId[]).map((id) => {
                   const w = WOOD_FINISHES[id];
@@ -482,7 +533,7 @@ export function SettingsDrawer() {
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setWoodFinish(id)}
+                      onClick={() => setWoodFinish(id, activeBookcaseModel.id)}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-[10px] border-2 border-[#0D0D0F] text-left transition cursor-pointer ${
                         active
                           ? 'bg-[#901D78] text-white shadow-[3px_3px_0_#0D0D0F]'

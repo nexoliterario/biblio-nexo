@@ -12,6 +12,7 @@ import {
   WOOD_FINISHES,
   type MovableDecorId,
   type ShelfTheme,
+  type WoodFinishId,
 } from '../../types/book';
 import {
   createFloorTexture,
@@ -285,18 +286,20 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
   const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const isNight = themeId === 'dark-academia';
 
-  const woodMeta = WOOD_FINISHES[decor.woodFinish || 'dark-wood'] || WOOD_FINISHES['dark-wood'];
-
-  const woodTexture = useMemo(
-    () => createWoodTexture(woodMeta.primary, woodMeta.secondary),
-    [woodMeta.primary, woodMeta.secondary]
-  );
+  const woodTextures = useMemo(() => {
+    const map = {} as Record<WoodFinishId, THREE.CanvasTexture>;
+    (Object.keys(WOOD_FINISHES) as WoodFinishId[]).forEach((id) => {
+      const m = WOOD_FINISHES[id];
+      map[id] = createWoodTexture(m.primary, m.secondary);
+    });
+    return map;
+  }, []);
 
   useEffect(() => {
     return () => {
-      woodTexture.dispose();
+      (Object.values(woodTextures) as THREE.CanvasTexture[]).forEach((t) => t.dispose());
     };
-  }, [woodTexture]);
+  }, [woodTextures]);
 
   // Compute exact world positions for all active movable 3D decorations across all bookcases
   const decorWorldPositions = useMemo(() => {
@@ -476,15 +479,20 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
 
   return (
     <group>
-      {/* All 4 Bookcase Models positioned side-by-side along the room wall */}
+      {/* All 4 Bookcase Models positioned side-by-side along the room wall, each with its own wood color */}
       {BOOKCASE_MODELS.map((model) => {
         const x = model.index * BOOKCASE_SPACING;
         const spec = BOOKCASE_SPECS[model.id];
+        const finishId: WoodFinishId =
+          decor.bookcaseWoodFinishes?.[model.id] || decor.woodFinish || 'dark-wood';
+        const woodMeta = WOOD_FINISHES[finishId] || WOOD_FINISHES['dark-wood'];
+        const woodTex = woodTextures[finishId] || woodTextures['dark-wood'];
+
         return (
           <group key={model.id} position={[x, 0, 0]}>
             {model.id === 'classic' && (
               <ClassicBookcaseMesh
-                woodTexture={woodTexture}
+                woodTexture={woodTex}
                 backPanelColor={woodMeta.backPanel}
                 woodRoughness={woodMeta.roughness}
                 isNight={isNight}
@@ -492,7 +500,7 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
             )}
             {model.id === 'floating-shelves' && (
               <FloatingShelvesMesh
-                woodTexture={woodTexture}
+                woodTexture={woodTex}
                 backPanelColor={woodMeta.backPanel}
                 woodRoughness={woodMeta.roughness}
                 isNight={isNight}
@@ -500,7 +508,7 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
             )}
             {model.id === 'zigzag' && (
               <ZigZagBookcaseMesh
-                woodTexture={woodTexture}
+                woodTexture={woodTex}
                 backPanelColor={woodMeta.backPanel}
                 woodRoughness={woodMeta.roughness}
                 isNight={isNight}
@@ -508,7 +516,7 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
             )}
             {model.id === 'led-cabinet' && (
               <LedCabinetMesh
-                woodTexture={woodTexture}
+                woodTexture={woodTex}
                 backPanelColor={woodMeta.backPanel}
                 woodRoughness={woodMeta.roughness}
                 isNight={isNight}

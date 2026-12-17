@@ -4,7 +4,9 @@ import {
   BOOKCASE_MODELS,
   encodeShelfIndex,
   getBookcaseIndexFromShelf,
+  getLocalShelfIndex,
   type Book,
+  type BookcaseModelId,
   type BookDisplayMode,
   type DecorPlacement,
   type DecorSettings,
@@ -110,8 +112,10 @@ interface LibraryState {
   setDisplayMode: (id: string, mode: BookDisplayMode) => void;
   setReadingStatus: (id: string, status: ReadingStatus) => void;
   setThemeId: (themeId: ShelfThemeId) => void;
-  setWoodFinish: (woodFinish: WoodFinishId) => void;
+  setWoodFinish: (woodFinish: WoodFinishId, bookcaseId?: BookcaseModelId) => void;
   setWallpaperId: (wallpaperId: WallpaperId) => void;
+  moveAllBooksToPrimaryBookcase: () => void;
+  moveAllDecorToPrimaryBookcase: () => void;
   toggleDecor: (key: MovableDecorId | 'fairyLights') => void;
   setDecorPlacement: (id: MovableDecorId, patch: Partial<DecorPlacement>) => void;
   setGeminiApiKey: (key: string) => void;
@@ -781,10 +785,68 @@ export const useLibraryStore = create<LibraryState>()(
         }
       },
 
-      setWoodFinish: (woodFinish) => {
+      setWoodFinish: (woodFinish, bookcaseId) => {
         const current = get().decor;
-        const nextDecor: DecorSettings = { ...current, woodFinish };
+        const targetId =
+          bookcaseId || BOOKCASE_MODELS[get().activeBookcaseIndex]?.id || 'classic';
+        const nextDecor: DecorSettings = {
+          ...current,
+          bookcaseWoodFinishes: {
+            ...(current.bookcaseWoodFinishes || {}),
+            [targetId]: woodFinish,
+          },
+        };
         set({ decor: nextDecor });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
+
+      moveAllBooksToPrimaryBookcase: () => {
+        const primaryIdx = Math.max(
+          0,
+          Math.min(BOOKCASE_MODELS.length - 1, get().decor.primaryBookcaseIndex ?? 0)
+        );
+        const changed: Book[] = [];
+        const nextBooks = get().books.map((b) => {
+          const currentBc = getBookcaseIndexFromShelf(b.shelfIndex);
+          if (currentBc === primaryIdx) return b;
+          const localShelf = getLocalShelfIndex(b.shelfIndex);
+          const updated = { ...b, shelfIndex: encodeShelfIndex(primaryIdx, localShelf) };
+          changed.push(updated);
+          return updated;
+        });
+        set({ books: nextBooks, activeBookcaseIndex: primaryIdx, selectedBookId: null });
+        const profile = get().profile;
+        if (profile && changed.length > 0) {
+          changed.forEach((b) => scheduleBookSync(profile.id, b, 250));
+        }
+      },
+
+      moveAllDecorToPrimaryBookcase: () => {
+        const current = get().decor;
+        const primaryIdx = Math.max(
+          0,
+          Math.min(BOOKCASE_MODELS.length - 1, current.primaryBookcaseIndex ?? 0)
+        );
+        const allIds = Object.keys(DECOR_CATALOG) as MovableDecorId[];
+        const nextPlacements: Partial<Record<MovableDecorId, DecorPlacement>> = {
+          ...(current.placements || {}),
+        };
+        for (const id of allIds) {
+          if (!current[id]) continue;
+          const prev = current.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
+          const localShelf = getLocalShelfIndex(prev.shelfIndex);
+          nextPlacements[id] = {
+            shelfIndex: encodeShelfIndex(primaryIdx, localShelf),
+            posX: prev.posX,
+          };
+        }
+        const nextDecor: DecorSettings = { ...current, placements: nextPlacements };
+        set({ decor: nextDecor, activeBookcaseIndex: primaryIdx });
         const profile = get().profile;
         if (profile) {
           updateUserProfile(profile.id, { decor: nextDecor })

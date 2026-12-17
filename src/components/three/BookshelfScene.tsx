@@ -7,7 +7,20 @@ import { SHELF_THEMES } from '../../types/book';
 import { createWoodTexture } from '../../utils/bookTextures';
 import { useIsPortrait } from '../../hooks/useIsPortrait';
 import { Book3D, getBookDimensions } from './Book3D';
-import { CeramicMug, CozyCandle, FairyLights, PottedPlant } from './DecorProps';
+import {
+  AmethystCrystal,
+  ArgentineMate,
+  CeramicMug,
+  CozyCandle,
+  FairyLights,
+  GoldenHourglass,
+  GoldenQuillTrophy,
+  MoonLamp,
+  PottedPlant,
+  ReadingCat,
+} from './DecorProps';
+import { DECOR_CATALOG } from '../../utils/achievements';
+import type { MovableDecorId } from '../../types/book';
 
 const SHELF_DEPTH = 0.85;
 const PLANK_THICKNESS = 0.085;
@@ -103,8 +116,14 @@ function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; is
     };
   }, [woodTexture]);
 
-  const decorRightX = layout.shelfWidth / 2 - (isPortrait ? 0.24 : 0.34);
-  const bottomShelfIdx = layout.shelfYs.length - 1;
+  const usableHalfX = layout.shelfWidth / 2 - (isPortrait ? 0.22 : 0.34);
+
+  const getDecorPos = (id: MovableDecorId, zOffset = 0.1): [number, number, number] => {
+    const placement = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
+    const clampedShelf = Math.max(0, Math.min(layout.shelfYs.length - 1, placement.shelfIndex));
+    const x = Math.max(-1, Math.min(1, placement.posX)) * usableHalfX;
+    return [x, layout.shelfYs[clampedShelf], zOffset];
+  };
 
   return (
     <group>
@@ -152,12 +171,16 @@ function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; is
         </mesh>
       ))}
 
-      {/* Cozy 3D Decor Items scaled cleanly to active bookcase width */}
-      {decor.candle && <CozyCandle position={[decorRightX, layout.shelfYs[0], 0.1]} />}
-      {decor.plant && <PottedPlant position={[decorRightX, layout.shelfYs[1], 0.06]} />}
-      {decor.mug && (
-        <CeramicMug position={[decorRightX, layout.shelfYs[bottomShelfIdx], 0.12]} />
-      )}
+      {/* Cozy & Unlockable Movable 3D Decor Items */}
+      {decor.candle && <CozyCandle position={getDecorPos('candle', 0.12)} />}
+      {decor.plant && <PottedPlant position={getDecorPos('plant', 0.08)} />}
+      {decor.mug && <CeramicMug position={getDecorPos('mug', 0.14)} />}
+      {decor.mate && <ArgentineMate position={getDecorPos('mate', 0.14)} />}
+      {decor.crystal && <AmethystCrystal position={getDecorPos('crystal', 0.12)} />}
+      {decor.hourglass && <GoldenHourglass position={getDecorPos('hourglass', 0.12)} />}
+      {decor.moonLamp && <MoonLamp position={getDecorPos('moonLamp', 0.1)} />}
+      {decor.cat && <ReadingCat position={getDecorPos('cat', 0.12)} />}
+      {decor.quill && <GoldenQuillTrophy position={getDecorPos('quill', 0.12)} />}
       {decor.fairyLights && (
         <FairyLights y={layout.crownY - 0.11} spanWidth={layout.shelfWidth - 0.22} />
       )}

@@ -1,0 +1,138 @@
+import type { Book, DecorPlacement, MovableDecorId } from '../types/book';
+
+export interface DecorItemMeta {
+  id: MovableDecorId;
+  name: string;
+  emoji: string;
+  defaultPlacement: DecorPlacement;
+  achievementTitle?: string;
+  achievementDesc?: string;
+}
+
+export interface AchievementStatus {
+  decorId: MovableDecorId;
+  name: string;
+  emoji: string;
+  title: string;
+  description: string;
+  progress: number;
+  target: number;
+  unlocked: boolean;
+}
+
+export const DECOR_CATALOG: Record<MovableDecorId, DecorItemMeta> = {
+  candle: {
+    id: 'candle',
+    name: 'Vela cálida',
+    emoji: '🕯️',
+    defaultPlacement: { shelfIndex: 0, posX: 0.85 },
+  },
+  plant: {
+    id: 'plant',
+    name: 'Planta en maceta',
+    emoji: '🪴',
+    defaultPlacement: { shelfIndex: 1, posX: 0.85 },
+  },
+  mug: {
+    id: 'mug',
+    name: 'Taza de café',
+    emoji: '☕',
+    defaultPlacement: { shelfIndex: 2, posX: 0.85 },
+  },
+  mate: {
+    id: 'mate',
+    name: 'Mate mendocino',
+    emoji: '🧉',
+    defaultPlacement: { shelfIndex: 2, posX: 0.45 },
+    achievementTitle: 'Lector Nexo',
+    achievementDesc: 'Sumá tu primer libro del Catálogo Nexo Editorial',
+  },
+  crystal: {
+    id: 'crystal',
+    name: 'Cristal amatista',
+    emoji: '🔮',
+    defaultPlacement: { shelfIndex: 0, posX: 0.45 },
+    achievementTitle: 'Voz de la comunidad',
+    achievementDesc: 'Publicá tu primera reseña de un libro',
+  },
+  hourglass: {
+    id: 'hourglass',
+    name: 'Reloj de arena dorado',
+    emoji: '⏳',
+    defaultPlacement: { shelfIndex: 1, posX: 0.45 },
+    achievementTitle: 'Lector constante',
+    achievementDesc: 'Marcá 3 libros como Leídos',
+  },
+  moonLamp: {
+    id: 'moonLamp',
+    name: 'Lámpara de luna',
+    emoji: '🌙',
+    defaultPlacement: { shelfIndex: 3, posX: 0.8 },
+    achievementTitle: 'Coleccionista',
+    achievementDesc: 'Reuní 8 o más libros en tu biblioteca 3D',
+  },
+  quill: {
+    id: 'quill',
+    name: 'Pluma Dorada Nexo',
+    emoji: '✒️',
+    defaultPlacement: { shelfIndex: 0, posX: 0.1 },
+    achievementTitle: 'Fan de Nexo Editorial',
+    achievementDesc: 'Sumá 3 o más títulos de Nexo Editorial',
+  },
+  cat: {
+    id: 'cat',
+    name: 'Gatito lector',
+    emoji: '🐱',
+    defaultPlacement: { shelfIndex: 2, posX: 0.1 },
+    achievementTitle: 'Crítico literario',
+    achievementDesc: 'Escribí 3 o más reseñas públicas',
+  },
+};
+
+export const BASE_DECOR_IDS: MovableDecorId[] = ['candle', 'plant', 'mug'];
+export const UNLOCKABLE_DECOR_IDS: MovableDecorId[] = [
+  'mate',
+  'crystal',
+  'hourglass',
+  'moonLamp',
+  'quill',
+  'cat',
+];
+
+export function computeAchievements(books: Book[]): AchievementStatus[] {
+  const totalBooks = books.length;
+  const readCount = books.filter((b) => b.readingStatus === 'read').length;
+  const nexoCount = books.filter((b) => b.isNexoEdition).length;
+  const reviewCount = books.filter((b) => (b.review || '').trim().length > 0).length;
+
+  const make = (id: MovableDecorId, progress: number, target: number): AchievementStatus => {
+    const meta = DECOR_CATALOG[id];
+    return {
+      decorId: id,
+      name: meta.name,
+      emoji: meta.emoji,
+      title: meta.achievementTitle || meta.name,
+      description: meta.achievementDesc || '',
+      progress: Math.min(progress, target),
+      target,
+      unlocked: progress >= target,
+    };
+  };
+
+  return [
+    make('mate', nexoCount, 1),
+    make('crystal', reviewCount, 1),
+    make('hourglass', readCount, 3),
+    make('moonLamp', totalBooks, 8),
+    make('quill', nexoCount, 3),
+    make('cat', reviewCount, 3),
+  ];
+}
+
+export function getUnlockedDecorSet(books: Book[]): Set<MovableDecorId> {
+  const unlocked = new Set<MovableDecorId>(BASE_DECOR_IDS);
+  for (const ach of computeAchievements(books)) {
+    if (ach.unlocked) unlocked.add(ach.decorId);
+  }
+  return unlocked;
+}

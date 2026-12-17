@@ -3,11 +3,14 @@ import { persist } from 'zustand/middleware';
 import type {
   Book,
   BookDisplayMode,
+  DecorPlacement,
   DecorSettings,
+  MovableDecorId,
   ReadingStatus,
   ShelfThemeId,
   UserProfile,
 } from '../types/book';
+import { DECOR_CATALOG } from '../utils/achievements';
 import { generateEditorialCover } from '../utils/sampleCovers';
 import {
   fetchLiveNexoCatalog,
@@ -88,7 +91,8 @@ interface LibraryState {
   setDisplayMode: (id: string, mode: BookDisplayMode) => void;
   setReadingStatus: (id: string, status: ReadingStatus) => void;
   setThemeId: (themeId: ShelfThemeId) => void;
-  toggleDecor: (key: keyof DecorSettings) => void;
+  toggleDecor: (key: MovableDecorId | 'fairyLights') => void;
+  setDecorPlacement: (id: MovableDecorId, patch: Partial<DecorPlacement>) => void;
   setGeminiApiKey: (key: string) => void;
   setScannerOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -659,7 +663,32 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       toggleDecor: (key) => {
-        const nextDecor = { ...get().decor, [key]: !get().decor[key] };
+        const current = get().decor;
+        const nextDecor: DecorSettings = { ...current, [key]: !current[key] };
+        set({ decor: nextDecor });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
+
+      setDecorPlacement: (id, patch) => {
+        const current = get().decor;
+        const prevPlacement = current.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
+        const nextPlacement: DecorPlacement = {
+          shelfIndex: patch.shelfIndex ?? prevPlacement.shelfIndex,
+          posX: patch.posX !== undefined ? Math.max(-1, Math.min(1, patch.posX)) : prevPlacement.posX,
+        };
+        const nextDecor: DecorSettings = {
+          ...current,
+          [id]: true,
+          placements: {
+            ...(current.placements || {}),
+            [id]: nextPlacement,
+          },
+        };
         set({ decor: nextDecor });
         const profile = get().profile;
         if (profile) {

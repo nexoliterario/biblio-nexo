@@ -43,11 +43,34 @@ export interface UserProfile {
   isPublic: boolean;
 }
 
+export type MovableDecorId =
+  | 'candle'
+  | 'plant'
+  | 'mug'
+  | 'mate'
+  | 'crystal'
+  | 'hourglass'
+  | 'moonLamp'
+  | 'cat'
+  | 'quill';
+
+export interface DecorPlacement {
+  shelfIndex: number; // 0..3
+  posX: number;       // normalized -1 (left) to +1 (right)
+}
+
 export interface DecorSettings {
   candle: boolean;
   plant: boolean;
   fairyLights: boolean;
   mug: boolean;
+  mate?: boolean;
+  crystal?: boolean;
+  hourglass?: boolean;
+  moonLamp?: boolean;
+  cat?: boolean;
+  quill?: boolean;
+  placements?: Partial<Record<MovableDecorId, DecorPlacement>>;
 }
 
 export interface ShelfTheme {

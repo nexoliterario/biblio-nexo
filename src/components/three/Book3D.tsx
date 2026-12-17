@@ -218,12 +218,12 @@ export function Book3D({
 
     // When selected, pull forward and showcase cleanly:
     // - On mobile portrait: centered in upper half above the bottom sheet
-    // - On desktop landscape: slightly left of the right-side inspector panel
-    const desiredX = isSelected ? (isPortrait ? 0 : -0.35) : targetPosition[0];
+    // - On desktop landscape: centered-left beside the right-side inspector panel
+    const desiredX = isSelected ? (isPortrait ? 0 : -0.65) : targetPosition[0];
     const desiredY = isSelected
-      ? (isPortrait ? 1.52 : 0.15) + Math.sin(state.clock.getElapsedTime() * 1.8) * 0.018
+      ? (isPortrait ? 1.52 : 0.48) + Math.sin(state.clock.getElapsedTime() * 1.8) * 0.018
       : targetPosition[1] + hoverY;
-    const desiredZ = isSelected ? (isPortrait ? 2.15 : 1.55) : targetPosition[2] + hoverZ;
+    const desiredZ = isSelected ? (isPortrait ? 2.15 : 2.35) : targetPosition[2] + hoverZ;
 
     const desiredRotX = isSelected ? 0.05 : targetRotation[0];
     const desiredRotY = isSelected

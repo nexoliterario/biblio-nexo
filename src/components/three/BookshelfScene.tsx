@@ -37,20 +37,9 @@ interface BookcaseLayout {
   targetY: number;
 }
 
-const DESKTOP_LAYOUT: BookcaseLayout = {
-  shelfYs: [1.05, -0.05, -1.15],
-  shelfWidth: 4.4,
-  sideHeight: 3.68,
-  centerY: 0.35,
-  crownY: 2.18,
-  plinthY: -1.31,
-  groundY: -1.44,
-  cameraPos: [0, 0.38, 5.85],
-  targetY: 0.38,
-};
-
-// Tall SlowRead-style portrait bookcase (4 vertical shelves, taller than wide!)
-const MOBILE_PORTRAIT_LAYOUT: BookcaseLayout = {
+// Unified tall SlowRead-style vertical bookcase (4 shelves, taller than wide!)
+// Shared identically on PC and Mobile so books and decorations align 1:1 everywhere.
+const TALL_BOOKCASE_BASE = {
   shelfYs: [1.66, 0.58, -0.5, -1.58],
   shelfWidth: 2.34,
   sideHeight: 4.74,
@@ -58,8 +47,17 @@ const MOBILE_PORTRAIT_LAYOUT: BookcaseLayout = {
   crownY: 2.8,
   plinthY: -1.75,
   groundY: -1.88,
-  cameraPos: [0, 0.48, 7.15],
   targetY: 0.48,
+};
+
+const DESKTOP_LAYOUT: BookcaseLayout = {
+  ...TALL_BOOKCASE_BASE,
+  cameraPos: [0, 0.48, 7.35],
+};
+
+const MOBILE_PORTRAIT_LAYOUT: BookcaseLayout = {
+  ...TALL_BOOKCASE_BASE,
+  cameraPos: [0, 0.48, 7.15],
 };
 
 function CameraOrbitControls({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
@@ -74,8 +72,8 @@ function CameraOrbitControls({ layout, isPortrait }: { layout: BookcaseLayout; i
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = isPortrait;
-    controls.minDistance = isPortrait ? 3.8 : 2.8;
-    controls.maxDistance = isPortrait ? 9.2 : 7.4;
+    controls.minDistance = isPortrait ? 3.8 : 4.0;
+    controls.maxDistance = isPortrait ? 9.2 : 9.6;
     controls.minAzimuthAngle = -Math.PI / 5;
     controls.maxAzimuthAngle = Math.PI / 5;
     controls.minPolarAngle = Math.PI / 3.4;
@@ -116,7 +114,7 @@ function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; is
     };
   }, [woodTexture]);
 
-  const usableHalfX = layout.shelfWidth / 2 - (isPortrait ? 0.22 : 0.34);
+  const usableHalfX = layout.shelfWidth / 2 - 0.22;
 
   const getDecorPos = (id: MovableDecorId, zOffset = 0.1): [number, number, number] => {
     const placement = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
@@ -218,9 +216,9 @@ function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait
     }> = [];
 
     const shelfCount = layout.shelfYs.length;
-    const startX = -layout.shelfWidth / 2 + (isPortrait ? 0.14 : 0.22);
-    const maxRightX = layout.shelfWidth / 2 - (isPortrait ? 0.14 : 0.2);
-    const usableHalfX = layout.shelfWidth / 2 - (isPortrait ? 0.22 : 0.34);
+    const startX = -layout.shelfWidth / 2 + 0.14;
+    const maxRightX = layout.shelfWidth / 2 - 0.14;
+    const usableHalfX = layout.shelfWidth / 2 - 0.22;
 
     // Collect occupied X intervals [left, right] of active 3D decorations per shelf
     const decorObstacles: Array<Array<{ left: number; right: number }>> = Array.from(

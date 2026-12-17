@@ -31,6 +31,7 @@ interface Book3DProps {
   book: Book;
   targetPosition: [number, number, number];
   targetRotation: [number, number, number];
+  focusCenterX?: number;
   isSelected: boolean;
   isPortrait?: boolean;
   onSelect: (id: string) => void;
@@ -40,6 +41,7 @@ export function Book3D({
   book,
   targetPosition,
   targetRotation,
+  focusCenterX = 0,
   isSelected,
   isPortrait = false,
   onSelect,
@@ -217,10 +219,10 @@ export function Book3D({
     const hoverZ = hovered && !isSelected ? 0.14 : 0;
     const hoverY = hovered && !isSelected ? 0.025 : 0;
 
-    // When selected, pull forward and showcase cleanly:
+    // When selected, pull forward and showcase cleanly in front of the active bookcase:
     // - On mobile portrait: centered in upper half above the bottom sheet
     // - On desktop landscape: centered-left beside the right-side inspector panel
-    const desiredX = isSelected ? (isPortrait ? 0 : -0.65) : targetPosition[0];
+    const desiredX = isSelected ? focusCenterX + (isPortrait ? 0 : -0.65) : targetPosition[0];
     const desiredY = isSelected
       ? (isPortrait ? 1.52 : 0.48) + Math.sin(state.clock.getElapsedTime() * 1.8) * 0.018
       : targetPosition[1] + hoverY;

@@ -3,10 +3,33 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { OrbitControls as ThreeOrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { SHELF_THEMES } from '../../types/book';
-import { createWoodTexture } from '../../utils/bookTextures';
+import {
+  BOOKCASE_MODELS,
+  getBookcaseIndexFromShelf,
+  getLocalShelfIndex,
+  SHELF_THEMES,
+  SHELVES_PER_BOOKCASE,
+  WOOD_FINISHES,
+  type MovableDecorId,
+  type ShelfTheme,
+} from '../../types/book';
+import {
+  createFloorTexture,
+  createWallpaperTexture,
+  createWoodTexture,
+} from '../../utils/bookTextures';
 import { useIsPortrait } from '../../hooks/useIsPortrait';
 import { Book3D, getBookDimensions } from './Book3D';
+import {
+  BOOKCASE_SPECS,
+  BOOKCASE_SPACING,
+  ClassicBookcaseMesh,
+  FloatingShelvesMesh,
+  GROUND_Y,
+  LedCabinetMesh,
+  WALL_Z,
+  ZigZagBookcaseMesh,
+} from './BookcaseModels';
 import {
   AmethystCrystal,
   ArgentineMate,
@@ -20,65 +43,52 @@ import {
   ReadingCat,
 } from './DecorProps';
 import { DECOR_CATALOG } from '../../utils/achievements';
-import type { MovableDecorId } from '../../types/book';
 
-const SHELF_DEPTH = 0.85;
-const PLANK_THICKNESS = 0.085;
-
-interface BookcaseLayout {
-  shelfYs: number[];
-  shelfWidth: number;
-  sideHeight: number;
-  centerY: number;
-  crownY: number;
-  plinthY: number;
-  groundY: number;
+interface CameraLayout {
   cameraPos: [number, number, number];
   targetY: number;
 }
 
-// Unified tall SlowRead-style vertical bookcase (4 shelves, taller than wide!)
-// Shared identically on PC and Mobile so books and decorations align 1:1 everywhere.
-const TALL_BOOKCASE_BASE = {
-  shelfYs: [1.66, 0.58, -0.5, -1.58],
-  shelfWidth: 2.34,
-  sideHeight: 4.74,
-  centerY: 0.44,
-  crownY: 2.8,
-  plinthY: -1.75,
-  groundY: -1.88,
-  targetY: 0.48,
+const DESKTOP_LAYOUT: CameraLayout = {
+  cameraPos: [0, 0.44, 7.55],
+  targetY: 0.42,
 };
 
-const DESKTOP_LAYOUT: BookcaseLayout = {
-  ...TALL_BOOKCASE_BASE,
-  cameraPos: [0, 0.48, 7.35],
+const MOBILE_PORTRAIT_LAYOUT: CameraLayout = {
+  cameraPos: [0, 0.44, 7.35],
+  targetY: 0.42,
 };
 
-const MOBILE_PORTRAIT_LAYOUT: BookcaseLayout = {
-  ...TALL_BOOKCASE_BASE,
-  cameraPos: [0, 0.48, 7.15],
-};
-
-function CameraOrbitControls({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
+function CameraOrbitControls({
+  layout,
+  isPortrait,
+  activeBookcaseIndex,
+}: {
+  layout: CameraLayout;
+  isPortrait: boolean;
+  activeBookcaseIndex: number;
+}) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<ThreeOrbitControls | null>(null);
+  const currentCenterXRef = useRef(activeBookcaseIndex * BOOKCASE_SPACING);
 
   useEffect(() => {
-    camera.position.set(...layout.cameraPos);
+    const startX = activeBookcaseIndex * BOOKCASE_SPACING;
+    currentCenterXRef.current = startX;
+    camera.position.set(startX + layout.cameraPos[0], layout.cameraPos[1], layout.cameraPos[2]);
     camera.updateProjectionMatrix();
 
     const controls = new ThreeOrbitControls(camera, gl.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.enablePan = isPortrait;
-    controls.minDistance = isPortrait ? 3.8 : 4.0;
-    controls.maxDistance = isPortrait ? 9.2 : 9.6;
+    controls.enablePan = false;
+    controls.minDistance = isPortrait ? 4.0 : 4.2;
+    controls.maxDistance = isPortrait ? 9.6 : 10.0;
     controls.minAzimuthAngle = -Math.PI / 5;
     controls.maxAzimuthAngle = Math.PI / 5;
     controls.minPolarAngle = Math.PI / 3.4;
-    controls.maxPolarAngle = Math.PI / 1.8;
-    controls.target.set(0, layout.targetY, 0);
+    controls.maxPolarAngle = Math.PI / 1.85;
+    controls.target.set(startX, layout.targetY, 0);
     controls.update();
     controlsRef.current = controls;
 
@@ -88,100 +98,142 @@ function CameraOrbitControls({ layout, isPortrait }: { layout: BookcaseLayout; i
     };
   }, [camera, gl, layout, isPortrait]);
 
-  useFrame(() => {
-    controlsRef.current?.update();
+  useFrame((_, delta) => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+
+    const desiredX = activeBookcaseIndex * BOOKCASE_SPACING;
+    const prevX = currentCenterXRef.current;
+    if (Math.abs(desiredX - prevX) > 0.001) {
+      const nextX = THREE.MathUtils.lerp(prevX, desiredX, Math.min(1, delta * 6.5));
+      const dx = nextX - prevX;
+      currentCenterXRef.current = nextX;
+      controls.target.x += dx;
+      camera.position.x += dx;
+    }
+
+    controls.update();
   });
 
   return null;
 }
 
-function BookshelfStructure({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
-  const viewingProfile = useLibraryStore((s) => s.viewingProfile);
-  const myThemeId = useLibraryStore((s) => s.themeId);
-  const myDecor = useLibraryStore((s) => s.decor);
-  const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
-  const decor = viewingProfile ? viewingProfile.decor : myDecor;
-  const theme = SHELF_THEMES[themeId];
+/** Smoothly tracking studio + warm gallery lights so EVERY bookcase is brightly & evenly lit in Day, Sunset, and Night */
+function RoomLightingRig({
+  theme,
+  activeBookcaseIndex,
+}: {
+  theme: ShelfTheme;
+  activeBookcaseIndex: number;
+}) {
+  const rigRef = useRef<THREE.Group>(null);
+  const targetX = activeBookcaseIndex * BOOKCASE_SPACING;
 
-  const woodTexture = useMemo(
-    () => createWoodTexture(theme.woodPrimary, theme.woodSecondary),
-    [theme.woodPrimary, theme.woodSecondary]
+  useFrame((_, delta) => {
+    if (!rigRef.current) return;
+    rigRef.current.position.x = THREE.MathUtils.lerp(
+      rigRef.current.position.x,
+      targetX,
+      Math.min(1, delta * 6.5)
+    );
+  });
+
+  return (
+    <>
+      <ambientLight intensity={theme.ambientIntensity} color={theme.ambientColor} />
+      <group ref={rigRef} position={[targetX, 0, 0]}>
+        {/* Main directional light (sunlight in Day/Sunset, soft moonlight in Night) */}
+        <directionalLight
+          position={theme.dirLightPos}
+          intensity={theme.dirLightIntensity}
+          color={theme.dirLightColor}
+          castShadow
+          shadow-mapSize={[1024, 1024]}
+          shadow-camera-left={-6}
+          shadow-camera-right={6}
+          shadow-camera-top={5}
+          shadow-camera-bottom={-4}
+          shadow-bias={-0.0004}
+        />
+
+        {/* Dedicated front-overhead gallery light keeping books & spines well-lit in ALL modes */}
+        <pointLight
+          position={[0, 3.3, 3.1]}
+          intensity={theme.focusLightIntensity}
+          color={theme.focusLightColor}
+          distance={13}
+          decay={1.4}
+        />
+
+        {/* Soft lower front fill light so bottom shelves & covers never fall into shadow */}
+        <pointLight
+          position={[-1.6, -0.4, 3.4]}
+          intensity={theme.fillLightIntensity}
+          color={theme.fillLightColor}
+          distance={11}
+          decay={1.5}
+        />
+      </group>
+    </>
   );
+}
+
+/** Room architectural envelope: minimalist wallpapered back wall, baseboard molding, and warm wood floor */
+function RoomEnvironment({ theme }: { theme: ShelfTheme }) {
+  const viewingProfile = useLibraryStore((s) => s.viewingProfile);
+  const myDecor = useLibraryStore((s) => s.decor);
+  const decor = viewingProfile ? viewingProfile.decor : myDecor;
+  const wallpaperId = decor.wallpaperId || 'plain';
+
+  const wallpaperTexture = useMemo(() => createWallpaperTexture(wallpaperId), [wallpaperId]);
+  const floorTexture = useMemo(() => createFloorTexture(), []);
 
   useEffect(() => {
     return () => {
-      woodTexture.dispose();
+      wallpaperTexture.dispose();
     };
-  }, [woodTexture]);
+  }, [wallpaperTexture]);
 
-  const usableHalfX = layout.shelfWidth / 2 - 0.22;
+  useEffect(() => {
+    return () => {
+      floorTexture.dispose();
+    };
+  }, [floorTexture]);
 
-  const getDecorPos = (id: MovableDecorId, zOffset = 0.1): [number, number, number] => {
-    const placement = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
-    const clampedShelf = Math.max(0, Math.min(layout.shelfYs.length - 1, placement.shelfIndex));
-    const x = Math.max(-1, Math.min(1, placement.posX)) * usableHalfX;
-    return [x, layout.shelfYs[clampedShelf], zOffset];
-  };
+  const roomCenterX = ((BOOKCASE_MODELS.length - 1) * BOOKCASE_SPACING) / 2;
 
   return (
     <group>
-      {/* Back Panel */}
-      <mesh position={[0, layout.centerY, -SHELF_DEPTH / 2 + 0.02]} receiveShadow>
-        <boxGeometry args={[layout.shelfWidth + 0.16, layout.sideHeight - 0.03, 0.05]} />
-        <meshStandardMaterial color={theme.backPanel} roughness={0.85} />
+      {/* Continuous Back Wall with Minimalist Wallpaper */}
+      <mesh position={[roomCenterX, 1.4, WALL_Z]} receiveShadow>
+        <planeGeometry args={[36, 12]} />
+        <meshStandardMaterial
+          key={wallpaperTexture.uuid}
+          map={wallpaperTexture}
+          color={theme.wallTint}
+          roughness={0.94}
+        />
       </mesh>
 
-      {/* Left & Right Side Walls */}
+      {/* Architectural Baseboard / Zócalo along wall-floor junction */}
+      <mesh position={[roomCenterX, GROUND_Y + 0.085, WALL_Z + 0.025]} receiveShadow>
+        <boxGeometry args={[36, 0.17, 0.05]} />
+        <meshStandardMaterial color={theme.wallTint} roughness={0.65} />
+      </mesh>
+
+      {/* Real 3D Room Floor receiving shadows from floor-standing & wall-mounted bookcases */}
       <mesh
-        position={[-layout.shelfWidth / 2 - 0.07, layout.centerY, 0]}
-        castShadow
+        position={[roomCenterX, GROUND_Y, 2.2]}
+        rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
       >
-        <boxGeometry args={[0.14, layout.sideHeight, SHELF_DEPTH + 0.04]} />
-        <meshStandardMaterial map={woodTexture} roughness={0.62} />
+        <planeGeometry args={[36, 10]} />
+        <meshStandardMaterial
+          map={floorTexture}
+          color={theme.floorTint}
+          roughness={0.78}
+        />
       </mesh>
-      <mesh
-        position={[layout.shelfWidth / 2 + 0.07, layout.centerY, 0]}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[0.14, layout.sideHeight, SHELF_DEPTH + 0.04]} />
-        <meshStandardMaterial map={woodTexture} roughness={0.62} />
-      </mesh>
-
-      {/* Top Crown Plank */}
-      <mesh position={[0, layout.crownY, 0.03]} castShadow receiveShadow>
-        <boxGeometry args={[layout.shelfWidth + 0.36, 0.14, SHELF_DEPTH + 0.14]} />
-        <meshStandardMaterial map={woodTexture} roughness={0.58} />
-      </mesh>
-
-      {/* Bottom Base Plinth */}
-      <mesh position={[0, layout.plinthY, 0.02]} castShadow receiveShadow>
-        <boxGeometry args={[layout.shelfWidth + 0.28, 0.24, SHELF_DEPTH + 0.1]} />
-        <meshStandardMaterial map={woodTexture} roughness={0.65} />
-      </mesh>
-
-      {/* Main Shelves */}
-      {layout.shelfYs.map((y, idx) => (
-        <mesh key={idx} position={[0, y - PLANK_THICKNESS / 2, 0]} castShadow receiveShadow>
-          <boxGeometry args={[layout.shelfWidth, PLANK_THICKNESS, SHELF_DEPTH]} />
-          <meshStandardMaterial map={woodTexture} roughness={0.6} />
-        </mesh>
-      ))}
-
-      {/* Cozy & Unlockable Movable 3D Decor Items */}
-      {decor.candle && <CozyCandle position={getDecorPos('candle', 0.12)} />}
-      {decor.plant && <PottedPlant position={getDecorPos('plant', 0.08)} />}
-      {decor.mug && <CeramicMug position={getDecorPos('mug', 0.14)} />}
-      {decor.mate && <ArgentineMate position={getDecorPos('mate', 0.14)} />}
-      {decor.crystal && <AmethystCrystal position={getDecorPos('crystal', 0.12)} />}
-      {decor.hourglass && <GoldenHourglass position={getDecorPos('hourglass', 0.12)} />}
-      {decor.moonLamp && <MoonLamp position={getDecorPos('moonLamp', 0.1)} />}
-      {decor.cat && <ReadingCat position={getDecorPos('cat', 0.12)} />}
-      {decor.quill && <GoldenQuillTrophy position={getDecorPos('quill', 0.12)} />}
-      {decor.fairyLights && (
-        <FairyLights y={layout.crownY - 0.11} spanWidth={layout.shelfWidth - 0.22} />
-      )}
     </group>
   );
 }
@@ -198,179 +250,305 @@ const DECOR_HALF_WIDTH: Record<MovableDecorId, number> = {
   quill: 0.15,
 };
 
-function BooksLayer({ layout, isPortrait }: { layout: BookcaseLayout; isPortrait: boolean }) {
+const ALL_DECOR_IDS: MovableDecorId[] = [
+  'candle',
+  'plant',
+  'mug',
+  'mate',
+  'crystal',
+  'hourglass',
+  'moonLamp',
+  'cat',
+  'quill',
+];
+
+function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
   const viewingProfile = useLibraryStore((s) => s.viewingProfile);
   const viewingBooks = useLibraryStore((s) => s.viewingBooks);
   const myBooks = useLibraryStore((s) => s.books);
+  const myThemeId = useLibraryStore((s) => s.themeId);
   const myDecor = useLibraryStore((s) => s.decor);
-  const books = viewingProfile ? viewingBooks : myBooks;
-  const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
 
-  const placements = useMemo(() => {
+  const books = viewingProfile ? viewingBooks : myBooks;
+  const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
+  const decor = viewingProfile ? viewingProfile.decor : myDecor;
+  const isNight = themeId === 'dark-academia';
+
+  const woodMeta = WOOD_FINISHES[decor.woodFinish || 'dark-wood'] || WOOD_FINISHES['dark-wood'];
+
+  const woodTexture = useMemo(
+    () => createWoodTexture(woodMeta.primary, woodMeta.secondary),
+    [woodMeta.primary, woodMeta.secondary]
+  );
+
+  useEffect(() => {
+    return () => {
+      woodTexture.dispose();
+    };
+  }, [woodTexture]);
+
+  // Compute exact world positions for all active movable 3D decorations across all bookcases
+  const decorWorldPositions = useMemo(() => {
+    const map = new Map<
+      MovableDecorId,
+      { position: [number, number, number]; bookcaseIndex: number; localShelf: number; localX: number }
+    >();
+
+    for (const id of ALL_DECOR_IDS) {
+      if (!decor[id]) continue;
+      const pl = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
+      const bcIdx = getBookcaseIndexFromShelf(pl.shelfIndex);
+      const localShelf = getLocalShelfIndex(pl.shelfIndex);
+      const modelId = BOOKCASE_MODELS[bcIdx].id;
+      const shelfSpec = BOOKCASE_SPECS[modelId].shelves[localShelf];
+      const usableHalf = (shelfSpec.maxX - shelfSpec.minX) / 2 - 0.14;
+      const centerX = (shelfSpec.minX + shelfSpec.maxX) / 2;
+      const localX = centerX + Math.max(-1, Math.min(1, pl.posX)) * Math.max(0.15, usableHalf);
+      const worldX = bcIdx * BOOKCASE_SPACING + localX;
+      map.set(id, {
+        position: [worldX, shelfSpec.y, shelfSpec.z + 0.08],
+        bookcaseIndex: bcIdx,
+        localShelf,
+        localX,
+      });
+    }
+    return map;
+  }, [decor]);
+
+  // Compute exact 3D placement for every book, grouped per bookcase & shelf with 1D ornament collision avoidance
+  const bookPlacements = useMemo(() => {
     const result: Array<{
       book: (typeof books)[number];
       position: [number, number, number];
       rotation: [number, number, number];
+      focusCenterX: number;
     }> = [];
 
-    const shelfCount = layout.shelfYs.length;
-    const startX = -layout.shelfWidth / 2 + 0.14;
-    const maxRightX = layout.shelfWidth / 2 - 0.14;
-    const usableHalfX = layout.shelfWidth / 2 - 0.22;
+    for (let bcIdx = 0; bcIdx < BOOKCASE_MODELS.length; bcIdx++) {
+      const modelId = BOOKCASE_MODELS[bcIdx].id;
+      const spec = BOOKCASE_SPECS[modelId];
+      const bcWorldX = bcIdx * BOOKCASE_SPACING;
 
-    // Collect occupied X intervals [left, right] of active 3D decorations per shelf
-    const decorObstacles: Array<Array<{ left: number; right: number }>> = Array.from(
-      { length: shelfCount },
-      () => []
-    );
-
-    const activeDecorIds: MovableDecorId[] = [
-      'candle',
-      'plant',
-      'mug',
-      'mate',
-      'crystal',
-      'hourglass',
-      'moonLamp',
-      'cat',
-      'quill',
-    ];
-
-    for (const id of activeDecorIds) {
-      if (!decor[id]) continue;
-      const pl = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
-      const sIdx = Math.max(0, Math.min(shelfCount - 1, pl.shelfIndex));
-      const cx = Math.max(-1, Math.min(1, pl.posX)) * usableHalfX;
-      const half = DECOR_HALF_WIDTH[id] + 0.03;
-      decorObstacles[sIdx].push({ left: cx - half, right: cx + half });
-    }
-    decorObstacles.forEach((list) => list.sort((a, b) => a.left - b.left));
-
-    // Advance cursorX past any decoration obstacle that overlaps [x, x + neededW]
-    const findClearX = (shelfIdx: number, fromX: number, neededW: number): number => {
-      let x = fromX;
-      const obstacles = decorObstacles[shelfIdx];
-      let moved = true;
-      while (moved) {
-        moved = false;
-        for (const obs of obstacles) {
-          if (x < obs.right && x + neededW > obs.left) {
-            x = obs.right + 0.035;
-            moved = true;
-          }
-        }
+      // Collect ornament obstacles belonging to this bookcase
+      const decorObstacles: Array<Array<{ left: number; right: number }>> = Array.from(
+        { length: SHELVES_PER_BOOKCASE },
+        () => []
+      );
+      for (const id of ALL_DECOR_IDS) {
+        const dp = decorWorldPositions.get(id);
+        if (!dp || dp.bookcaseIndex !== bcIdx) continue;
+        const half = DECOR_HALF_WIDTH[id] + 0.03;
+        decorObstacles[dp.localShelf].push({ left: dp.localX - half, right: dp.localX + half });
       }
-      return x;
-    };
+      decorObstacles.forEach((list) => list.sort((a, b) => a.left - b.left));
 
-    // Group books by shelfIndex (clamping to available shelves)
-    const buckets: Array<Array<(typeof books)[number]>> = Array.from(
-      { length: shelfCount },
-      () => []
-    );
-
-    const sortedAll = [...books].sort((a, b) =>
-      a.shelfIndex !== b.shelfIndex ? a.shelfIndex - b.shelfIndex : a.order - b.order
-    );
-
-    for (const b of sortedAll) {
-      const idx = Math.max(0, Math.min(shelfCount - 1, b.shelfIndex));
-      buckets[idx].push(b);
-    }
-
-    const cursors = Array.from({ length: shelfCount }, () => startX);
-
-    for (let shelfIdx = 0; shelfIdx < shelfCount; shelfIdx++) {
-      let stackActive = false;
-      let stackX = 0;
-      let stackY = layout.shelfYs[shelfIdx];
-      let stackWidth = 0;
-
-      for (const book of buckets[shelfIdx]) {
-        const dims = getBookDimensions(book);
-        const neededW =
-          book.displayMode === 'front'
-            ? dims.width + 0.1
-            : book.displayMode === 'stacked'
-            ? dims.height + 0.06
-            : dims.thickness + 0.024;
-
-        let targetShelf = shelfIdx;
-        let clearX =
-          book.displayMode === 'stacked' && stackActive
-            ? stackX - stackWidth / 2
-            : findClearX(targetShelf, cursors[targetShelf], neededW);
-
-        // If this shelf is full (accounting for decorations), flow neatly to next shelf with room
-        if (clearX + neededW > maxRightX && targetShelf < shelfCount - 1) {
-          for (let next = targetShelf + 1; next < shelfCount; next++) {
-            const candidateX = findClearX(next, cursors[next], neededW);
-            if (candidateX + neededW <= maxRightX) {
-              targetShelf = next;
-              clearX = candidateX;
-              stackActive = false;
-              break;
+      const findClearX = (localShelf: number, fromX: number, neededW: number): number => {
+        let x = fromX;
+        const obstacles = decorObstacles[localShelf];
+        let moved = true;
+        while (moved) {
+          moved = false;
+          for (const obs of obstacles) {
+            if (x < obs.right && x + neededW > obs.left) {
+              x = obs.right + 0.035;
+              moved = true;
             }
           }
         }
+        return x;
+      };
 
-        const surfaceY = layout.shelfYs[targetShelf];
+      const bcBooks = books
+        .filter((b) => getBookcaseIndexFromShelf(b.shelfIndex) === bcIdx)
+        .sort((a, b) =>
+          a.shelfIndex !== b.shelfIndex ? a.shelfIndex - b.shelfIndex : a.order - b.order
+        );
 
-        if (book.displayMode === 'stacked') {
-          if (!stackActive || targetShelf !== shelfIdx) {
-            stackActive = true;
-            stackWidth = dims.height;
-            stackX = clearX + stackWidth / 2 + 0.02;
-            stackY = surfaceY;
+      const buckets: Array<Array<(typeof books)[number]>> = Array.from(
+        { length: SHELVES_PER_BOOKCASE },
+        () => []
+      );
+      for (const b of bcBooks) {
+        buckets[getLocalShelfIndex(b.shelfIndex)].push(b);
+      }
+
+      const cursors = spec.shelves.map((s) => s.minX + 0.04);
+
+      for (let localShelf = 0; localShelf < SHELVES_PER_BOOKCASE; localShelf++) {
+        let stackActive = false;
+        let stackX = 0;
+        let stackY = spec.shelves[localShelf].y;
+        let stackWidth = 0;
+
+        for (const book of buckets[localShelf]) {
+          const dims = getBookDimensions(book);
+          const neededW =
+            book.displayMode === 'front'
+              ? dims.width + 0.1
+              : book.displayMode === 'stacked'
+              ? dims.height + 0.06
+              : dims.thickness + 0.024;
+
+          let targetShelf = localShelf;
+          let clearX =
+            book.displayMode === 'stacked' && stackActive
+              ? stackX - stackWidth / 2
+              : findClearX(targetShelf, cursors[targetShelf], neededW);
+
+          if (
+            clearX + neededW > spec.shelves[targetShelf].maxX &&
+            targetShelf < SHELVES_PER_BOOKCASE - 1
+          ) {
+            for (let next = targetShelf + 1; next < SHELVES_PER_BOOKCASE; next++) {
+              const candidateX = findClearX(next, cursors[next], neededW);
+              if (candidateX + neededW <= spec.shelves[next].maxX) {
+                targetShelf = next;
+                clearX = candidateX;
+                stackActive = false;
+                break;
+              }
+            }
           }
-          const y = stackY + dims.thickness / 2;
-          const jitterY = ((book.order % 3) - 1) * 0.05;
-          result.push({
-            book,
-            position: [stackX, y, 0.04],
-            rotation: [-Math.PI / 2, jitterY, Math.PI / 2],
-          });
-          stackY += dims.thickness + 0.004;
-          stackWidth = Math.max(stackWidth, dims.height);
-          cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.07);
-        } else {
-          stackActive = false;
-          if (book.displayMode === 'front') {
-            const x = clearX + dims.width / 2 + 0.03;
-            const y = surfaceY + dims.height / 2;
+
+          const shelfSpec = spec.shelves[targetShelf];
+          const surfaceY = shelfSpec.y;
+          const baseZ = shelfSpec.z;
+
+          if (book.displayMode === 'stacked') {
+            if (!stackActive || targetShelf !== localShelf) {
+              stackActive = true;
+              stackWidth = dims.height;
+              stackX = clearX + stackWidth / 2 + 0.02;
+              stackY = surfaceY;
+            }
+            const y = stackY + dims.thickness / 2;
+            const jitterY = ((book.order % 3) - 1) * 0.05;
             result.push({
               book,
-              position: [x, y, 0.06],
-              rotation: [-0.07, -0.06, 0],
+              position: [bcWorldX + stackX, y, baseZ],
+              rotation: [-Math.PI / 2, jitterY, Math.PI / 2],
+              focusCenterX: bcWorldX,
             });
-            cursors[targetShelf] = x + dims.width / 2 + 0.07;
+            stackY += dims.thickness + 0.004;
+            stackWidth = Math.max(stackWidth, dims.height);
+            cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.07);
           } else {
-            const x = clearX + dims.thickness / 2;
-            const y = surfaceY + dims.height / 2;
-            result.push({
-              book,
-              position: [x, y, 0.04],
-              rotation: [0, Math.PI / 2, 0],
-            });
-            cursors[targetShelf] = x + dims.thickness / 2 + 0.022;
+            stackActive = false;
+            if (book.displayMode === 'front') {
+              const x = clearX + dims.width / 2 + 0.03;
+              const y = surfaceY + dims.height / 2;
+              result.push({
+                book,
+                position: [bcWorldX + x, y, baseZ + 0.02],
+                rotation: [-0.07, -0.06, 0],
+                focusCenterX: bcWorldX,
+              });
+              cursors[targetShelf] = x + dims.width / 2 + 0.07;
+            } else {
+              const x = clearX + dims.thickness / 2;
+              const y = surfaceY + dims.height / 2;
+              result.push({
+                book,
+                position: [bcWorldX + x, y, baseZ],
+                rotation: [0, Math.PI / 2, 0],
+                focusCenterX: bcWorldX,
+              });
+              cursors[targetShelf] = x + dims.thickness / 2 + 0.022;
+            }
           }
         }
       }
     }
 
     return result;
-  }, [books, decor, layout, isPortrait]);
+  }, [books, decorWorldPositions]);
 
   return (
     <group>
-      {placements.map(({ book, position, rotation }) => (
+      {/* All 4 Bookcase Models positioned side-by-side along the room wall */}
+      {BOOKCASE_MODELS.map((model) => {
+        const x = model.index * BOOKCASE_SPACING;
+        const spec = BOOKCASE_SPECS[model.id];
+        return (
+          <group key={model.id} position={[x, 0, 0]}>
+            {model.id === 'classic' && (
+              <ClassicBookcaseMesh
+                woodTexture={woodTexture}
+                backPanelColor={woodMeta.backPanel}
+                woodRoughness={woodMeta.roughness}
+                isNight={isNight}
+              />
+            )}
+            {model.id === 'floating-shelves' && (
+              <FloatingShelvesMesh
+                woodTexture={woodTexture}
+                backPanelColor={woodMeta.backPanel}
+                woodRoughness={woodMeta.roughness}
+                isNight={isNight}
+              />
+            )}
+            {model.id === 'zigzag' && (
+              <ZigZagBookcaseMesh
+                woodTexture={woodTexture}
+                backPanelColor={woodMeta.backPanel}
+                woodRoughness={woodMeta.roughness}
+                isNight={isNight}
+              />
+            )}
+            {model.id === 'led-cabinet' && (
+              <LedCabinetMesh
+                woodTexture={woodTexture}
+                backPanelColor={woodMeta.backPanel}
+                woodRoughness={woodMeta.roughness}
+                isNight={isNight}
+              />
+            )}
+            {decor.fairyLights && model.id === 'classic' && (
+              <FairyLights y={spec.fairyLightsY} spanWidth={spec.fairyLightsSpan} />
+            )}
+          </group>
+        );
+      })}
+
+      {/* Movable 3D Decorations */}
+      {decorWorldPositions.has('candle') && (
+        <CozyCandle position={decorWorldPositions.get('candle')!.position} />
+      )}
+      {decorWorldPositions.has('plant') && (
+        <PottedPlant position={decorWorldPositions.get('plant')!.position} />
+      )}
+      {decorWorldPositions.has('mug') && (
+        <CeramicMug position={decorWorldPositions.get('mug')!.position} />
+      )}
+      {decorWorldPositions.has('mate') && (
+        <ArgentineMate position={decorWorldPositions.get('mate')!.position} />
+      )}
+      {decorWorldPositions.has('crystal') && (
+        <AmethystCrystal position={decorWorldPositions.get('crystal')!.position} />
+      )}
+      {decorWorldPositions.has('hourglass') && (
+        <GoldenHourglass position={decorWorldPositions.get('hourglass')!.position} />
+      )}
+      {decorWorldPositions.has('moonLamp') && (
+        <MoonLamp position={decorWorldPositions.get('moonLamp')!.position} />
+      )}
+      {decorWorldPositions.has('cat') && (
+        <ReadingCat position={decorWorldPositions.get('cat')!.position} />
+      )}
+      {decorWorldPositions.has('quill') && (
+        <GoldenQuillTrophy position={decorWorldPositions.get('quill')!.position} />
+      )}
+
+      {/* 3D Books across all Bookcases */}
+      {bookPlacements.map(({ book, position, rotation, focusCenterX }) => (
         <Book3D
           key={book.id}
           book={book}
           targetPosition={position}
           targetRotation={rotation}
+          focusCenterX={focusCenterX}
           isSelected={selectedBookId === book.id}
           isPortrait={isPortrait}
           onSelect={(id) => selectBook(selectedBookId === id ? null : id)}
@@ -386,61 +564,37 @@ export function BookshelfScene() {
   const viewingProfile = useLibraryStore((s) => s.viewingProfile);
   const myThemeId = useLibraryStore((s) => s.themeId);
   const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
+  const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
-  const theme = SHELF_THEMES[themeId];
+  const theme = SHELF_THEMES[themeId] || SHELF_THEMES['nexo-editorial'];
 
   return (
     <div className="w-full h-full relative">
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: layout.cameraPos, fov: isPortrait ? 45 : 40 }}
+        camera={{ position: layout.cameraPos, fov: isPortrait ? 46 : 41 }}
         gl={{
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
+          toneMappingExposure: 1.06,
           preserveDrawingBuffer: true,
         }}
         onPointerMissed={() => {
           if (selectedBookId) selectBook(null);
         }}
       >
-        <color attach="background" args={[theme.wallColor]} />
-        <fog attach="fog" args={[theme.wallColor, 8, 16]} />
+        <color attach="background" args={[theme.bgColor]} />
+        <fog attach="fog" args={[theme.bgColor, 11, 22]} />
 
-        {/* Warm cozy studio lighting */}
-        <ambientLight intensity={theme.ambientIntensity} color="#fff2e2" />
-        <directionalLight
-          position={[3.5, 5.5, 4.5]}
-          intensity={1.55}
-          color="#fff4e4"
-          castShadow
-          shadow-mapSize={[1024, 1024]}
-          shadow-bias={-0.0004}
+        <RoomLightingRig theme={theme} activeBookcaseIndex={activeBookcaseIndex} />
+        <RoomEnvironment theme={theme} />
+        <RoomBookcasesAndBooks isPortrait={isPortrait} />
+        <CameraOrbitControls
+          layout={layout}
+          isPortrait={isPortrait}
+          activeBookcaseIndex={activeBookcaseIndex}
         />
-        <pointLight
-          position={[-2.4, 2.4, 2.6]}
-          intensity={1.2}
-          color={theme.warmLightColor}
-          distance={10}
-        />
-        <pointLight position={[0, -1.2, 3.4]} intensity={0.45} color="#ffdcb5" />
-
-        {/* Wall backdrop */}
-        <mesh position={[0, 0.4, -0.58]} receiveShadow>
-          <planeGeometry args={[18, 14]} />
-          <meshStandardMaterial color={theme.wallColor} roughness={0.95} />
-        </mesh>
-
-        {/* Ground plane receiving soft shadow */}
-        <mesh position={[0, layout.groundY, 0.2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[16, 8]} />
-          <shadowMaterial transparent opacity={0.28} />
-        </mesh>
-
-        <BookshelfStructure layout={layout} isPortrait={isPortrait} />
-        <BooksLayer layout={layout} isPortrait={isPortrait} />
-        <CameraOrbitControls layout={layout} isPortrait={isPortrait} />
       </Canvas>
     </div>
   );

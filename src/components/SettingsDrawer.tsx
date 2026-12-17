@@ -3,17 +3,33 @@ import {
   Check,
   KeyRound,
   Lock,
+  Palette,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Trophy,
+  Wallpaper,
   X,
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { SHELF_THEMES, type MovableDecorId, type ShelfThemeId } from '../types/book';
+import {
+  BOOKCASE_MODELS,
+  encodeShelfIndex,
+  getBookcaseIndexFromShelf,
+  getLocalShelfIndex,
+  SHELF_THEMES,
+  WALLPAPERS,
+  WOOD_FINISHES,
+  type MovableDecorId,
+  type ShelfThemeId,
+  type WallpaperId,
+  type WoodFinishId,
+} from '../types/book';
 import {
   BASE_DECOR_IDS,
   computeAchievements,
+  computeBookcaseUnlocks,
   DECOR_CATALOG,
   getUnlockedDecorSet,
   UNLOCKABLE_DECOR_IDS,
@@ -28,6 +44,10 @@ export function SettingsDrawer() {
   const themeId = useLibraryStore((s) => s.themeId);
   const setThemeId = useLibraryStore((s) => s.setThemeId);
   const decor = useLibraryStore((s) => s.decor);
+  const setWoodFinish = useLibraryStore((s) => s.setWoodFinish);
+  const setWallpaperId = useLibraryStore((s) => s.setWallpaperId);
+  const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
+  const setActiveBookcaseIndex = useLibraryStore((s) => s.setActiveBookcaseIndex);
   const toggleDecor = useLibraryStore((s) => s.toggleDecor);
   const setDecorPlacement = useLibraryStore((s) => s.setDecorPlacement);
   const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
@@ -35,8 +55,12 @@ export function SettingsDrawer() {
   const resetDemoLibrary = useLibraryStore((s) => s.resetDemoLibrary);
 
   const achievements = useMemo(() => computeAchievements(books), [books]);
+  const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(books), [books]);
   const unlockedSet = useMemo(() => getUnlockedDecorSet(books), [books]);
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
+
+  const currentWoodFinish: WoodFinishId = decor.woodFinish || 'dark-wood';
+  const currentWallpaper: WallpaperId = decor.wallpaperId || 'plain';
 
   const availableDecorIds: MovableDecorId[] = [
     ...BASE_DECOR_IDS,
@@ -46,17 +70,17 @@ export function SettingsDrawer() {
   if (!isOpen) return null;
 
   return (
-    <aside className="fixed inset-x-0 bottom-0 max-h-[48dvh] rounded-t-[18px] border-t-2 border-x-2 border-[#0D0D0F] bg-[#F4F1E8] shadow-[0_-6px_0_#0D0D0F] md:inset-x-auto md:right-5 md:top-[88px] md:bottom-4 md:max-h-none md:w-[375px] md:rounded-[12px] md:border-2 md:shadow-[5px_5px_0_#0D0D0F] z-30 flex flex-col overflow-hidden text-[#1C1C22]">
+    <aside className="fixed inset-x-0 bottom-0 max-h-[52dvh] rounded-t-[18px] border-t-2 border-x-2 border-[#0D0D0F] bg-[#F4F1E8] shadow-[0_-6px_0_#0D0D0F] md:inset-x-auto md:right-5 md:top-[88px] md:bottom-4 md:max-h-none md:w-[380px] md:rounded-[12px] md:border-2 md:shadow-[5px_5px_0_#0D0D0F] z-30 flex flex-col overflow-hidden text-[#1C1C22]">
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between px-4 py-3 bg-[#0D0D0F] text-white border-b-2 border-[#F5D000]">
         <div>
           <span className="font-mono-nexo text-[9px] uppercase tracking-widest text-[#F5D000]">
-            VISTA EN VIVO · ARRASTRÁ Y MIRÁ TU ESTANTE
+            VISTA EN VIVO · PERSONALIZÁ TU HABITACIÓN 3D
           </span>
           <h2 className="font-display text-lg font-bold leading-tight">
             {tab === 'decor' && 'Adornos 3D'}
-            {tab === 'achievements' && `Logros y Trofeos (${unlockedCount}/${achievements.length})`}
-            {tab === 'settings' && 'Ambiente y Ajustes'}
+            {tab === 'achievements' && `Logros y Modelos (${unlockedCount}/${achievements.length})`}
+            {tab === 'settings' && 'Habitación y Ambiente'}
           </h2>
         </div>
         <button
@@ -101,7 +125,7 @@ export function SettingsDrawer() {
           }`}
         >
           <SlidersHorizontal className="w-3 h-3" />
-          Ajustes
+          Habitación
         </button>
       </div>
 
@@ -133,6 +157,8 @@ export function SettingsDrawer() {
                 const meta = DECOR_CATALOG[id];
                 const isOn = Boolean(decor[id]);
                 const placement = decor.placements?.[id] || meta.defaultPlacement;
+                const currentBc = getBookcaseIndexFromShelf(placement.shelfIndex);
+                const currentLocal = getLocalShelfIndex(placement.shelfIndex);
 
                 return (
                   <div
@@ -162,6 +188,39 @@ export function SettingsDrawer() {
                       <div className="space-y-2 pt-2 border-t border-[#0D0D0F]/10">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
+                            Mueble
+                          </span>
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {BOOKCASE_MODELS.map((bc) => {
+                              const unlocked = bookcaseUnlocks[bc.index]?.unlocked;
+                              return (
+                                <button
+                                  key={bc.id}
+                                  type="button"
+                                  disabled={!unlocked}
+                                  onClick={() => {
+                                    setDecorPlacement(id, {
+                                      shelfIndex: encodeShelfIndex(bc.index, currentLocal),
+                                    });
+                                    setActiveBookcaseIndex(bc.index);
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded-[5px] border border-[#0D0D0F] text-[10px] font-display font-bold ${
+                                    currentBc === bc.index
+                                      ? 'bg-[#901D78] text-white'
+                                      : unlocked
+                                      ? 'bg-[#F4F1E8] text-[#1C1C22] hover:bg-[#F5D000] cursor-pointer'
+                                      : 'bg-[#EAE5D7] text-[#5A5A66]/50 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {bc.emoji}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
                             Estante
                           </span>
                           <div className="flex gap-1">
@@ -169,9 +228,13 @@ export function SettingsDrawer() {
                               <button
                                 key={idx}
                                 type="button"
-                                onClick={() => setDecorPlacement(id, { shelfIndex: idx })}
+                                onClick={() =>
+                                  setDecorPlacement(id, {
+                                    shelfIndex: encodeShelfIndex(currentBc, idx),
+                                  })
+                                }
                                 className={`w-7 h-6 rounded-[5px] border border-[#0D0D0F] text-[11px] font-display font-bold cursor-pointer ${
-                                  placement.shelfIndex === idx
+                                  currentLocal === idx
                                     ? 'bg-[#0D0D0F] text-[#F5D000]'
                                     : 'bg-[#F4F1E8] text-[#1C1C22]'
                                 }`}
@@ -210,115 +273,297 @@ export function SettingsDrawer() {
         )}
 
         {tab === 'achievements' && (
-          <div className="space-y-2.5">
-            <p className="text-xs text-[#5A5A66] leading-relaxed">
-              Leé libros, sumá títulos de Nexo Editorial y escribí reseñas para desbloquear adornos
-              3D exclusivos.
-            </p>
-
-            {achievements.map((ach) => {
-              const pct = Math.round((ach.progress / ach.target) * 100);
-              const isPlaced = Boolean(decor[ach.decorId]);
-
-              return (
-                <div
-                  key={ach.decorId}
-                  className={`rounded-[10px] border-2 border-[#0D0D0F] p-3 space-y-2 ${
-                    ach.unlocked
-                      ? 'bg-white shadow-[3px_3px_0_#901D78]'
-                      : 'bg-[#EAE5D7]/70 opacity-90'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-9 h-9 rounded-[8px] border-2 border-[#0D0D0F] flex items-center justify-center text-lg shrink-0 ${
-                          ach.unlocked ? 'bg-[#F5D000]' : 'bg-[#F4F1E8] grayscale'
-                        }`}
-                      >
-                        {ach.emoji}
+          <div className="space-y-4">
+            {/* Unlockable Bookcase Models */}
+            <div className="space-y-2">
+              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
+                Modelos de biblioteca desbloqueables
+              </h3>
+              {bookcaseUnlocks.map((bc) => {
+                const pct = Math.round((bc.progress / bc.target) * 100);
+                return (
+                  <div
+                    key={bc.id}
+                    className={`rounded-[10px] border-2 border-[#0D0D0F] p-3 space-y-2 ${
+                      bc.unlocked
+                        ? 'bg-white shadow-[3px_3px_0_#0D0D0F]'
+                        : 'bg-[#EAE5D7]/70 opacity-90'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-9 h-9 rounded-[8px] border-2 border-[#0D0D0F] flex items-center justify-center text-lg shrink-0 ${
+                            bc.unlocked ? 'bg-[#F5D000]' : 'bg-[#F4F1E8] grayscale'
+                          }`}
+                        >
+                          {bc.emoji}
+                        </div>
+                        <div>
+                          <span className="font-mono-nexo text-[9px] uppercase tracking-wider text-[#901D78] font-bold">
+                            {bc.mountedLabel}
+                          </span>
+                          <h4 className="font-display font-bold text-xs text-[#0D0D0F] leading-tight">
+                            {bc.name}
+                          </h4>
+                        </div>
                       </div>
-                      <div>
-                        <span className="font-mono-nexo text-[9px] uppercase tracking-wider text-[#901D78] font-bold">
-                          {ach.title}
+                      {bc.unlocked ? (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-emerald-100 border border-emerald-700 text-emerald-900 font-mono-nexo text-[9px] font-bold flex items-center gap-0.5">
+                          <Check className="w-3 h-3" /> ACTIVA
                         </span>
-                        <h4 className="font-display font-bold text-xs text-[#0D0D0F] leading-tight">
-                          {ach.name}
-                        </h4>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-white border border-[#0D0D0F]/30 text-[#5A5A66] font-mono-nexo text-[9px] flex items-center gap-0.5">
+                          <Lock className="w-3 h-3" /> {bc.progress}/{bc.target}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-[#5A5A66]">{bc.unlockDesc}</p>
+
+                    {!bc.unlocked && (
+                      <div className="w-full h-2 rounded-full bg-white border border-[#0D0D0F] overflow-hidden">
+                        <div
+                          className="h-full bg-[#901D78] transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
-                    </div>
-
-                    {ach.unlocked ? (
-                      <span className="px-1.5 py-0.5 rounded-[4px] bg-emerald-100 border border-emerald-700 text-emerald-900 font-mono-nexo text-[9px] font-bold flex items-center gap-0.5">
-                        <Check className="w-3 h-3" /> LISTO
-                      </span>
-                    ) : (
-                      <span className="px-1.5 py-0.5 rounded-[4px] bg-white border border-[#0D0D0F]/30 text-[#5A5A66] font-mono-nexo text-[9px] flex items-center gap-0.5">
-                        <Lock className="w-3 h-3" /> {ach.progress}/{ach.target}
-                      </span>
                     )}
-                  </div>
 
-                  <p className="text-[11px] text-[#5A5A66]">{ach.description}</p>
-
-                  {!ach.unlocked ? (
-                    <div className="w-full h-2 rounded-full bg-white border border-[#0D0D0F] overflow-hidden">
-                      <div
-                        className="h-full bg-[#901D78] transition-all duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!isPlaced) toggleDecor(ach.decorId);
-                        setTab('decor');
-                      }}
+                      onClick={() => setActiveBookcaseIndex(bc.index)}
                       className={`nexo-btn w-full py-1.5 text-xs ${
-                        isPlaced ? 'bg-[#EAE5D7] text-[#0D0D0F]' : 'nexo-btn-yellow'
+                        activeBookcaseIndex === bc.index
+                          ? 'bg-[#0D0D0F] text-[#F5D000]'
+                          : bc.unlocked
+                          ? 'nexo-btn-yellow'
+                          : 'bg-white text-[#1C1C22]'
                       }`}
                     >
-                      {isPlaced ? 'Mover en mi estante →' : 'Colocar en mi estante 3D'}
+                      {activeBookcaseIndex === bc.index
+                        ? 'Viendo esta biblioteca ahora'
+                        : bc.unlocked
+                        ? 'Ir a esta biblioteca →'
+                        : 'Previsualizar en la habitación →'}
                     </button>
-                  )}
-                </div>
-              );
-            })}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Unlockable 3D Ornaments */}
+            <div className="space-y-2 pt-2 border-t-2 border-[#0D0D0F]/15">
+              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
+                Trofeos y adornos 3D
+              </h3>
+
+              {achievements.map((ach) => {
+                const pct = Math.round((ach.progress / ach.target) * 100);
+                const isPlaced = Boolean(decor[ach.decorId]);
+
+                return (
+                  <div
+                    key={ach.decorId}
+                    className={`rounded-[10px] border-2 border-[#0D0D0F] p-3 space-y-2 ${
+                      ach.unlocked
+                        ? 'bg-white shadow-[3px_3px_0_#901D78]'
+                        : 'bg-[#EAE5D7]/70 opacity-90'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-9 h-9 rounded-[8px] border-2 border-[#0D0D0F] flex items-center justify-center text-lg shrink-0 ${
+                            ach.unlocked ? 'bg-[#F5D000]' : 'bg-[#F4F1E8] grayscale'
+                          }`}
+                        >
+                          {ach.emoji}
+                        </div>
+                        <div>
+                          <span className="font-mono-nexo text-[9px] uppercase tracking-wider text-[#901D78] font-bold">
+                            {ach.title}
+                          </span>
+                          <h4 className="font-display font-bold text-xs text-[#0D0D0F] leading-tight">
+                            {ach.name}
+                          </h4>
+                        </div>
+                      </div>
+
+                      {ach.unlocked ? (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-emerald-100 border border-emerald-700 text-emerald-900 font-mono-nexo text-[9px] font-bold flex items-center gap-0.5">
+                          <Check className="w-3 h-3" /> LISTO
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-white border border-[#0D0D0F]/30 text-[#5A5A66] font-mono-nexo text-[9px] flex items-center gap-0.5">
+                          <Lock className="w-3 h-3" /> {ach.progress}/{ach.target}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-[#5A5A66]">{ach.description}</p>
+
+                    {!ach.unlocked ? (
+                      <div className="w-full h-2 rounded-full bg-white border border-[#0D0D0F] overflow-hidden">
+                        <div
+                          className="h-full bg-[#901D78] transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isPlaced) toggleDecor(ach.decorId);
+                          setTab('decor');
+                        }}
+                        className={`nexo-btn w-full py-1.5 text-xs ${
+                          isPlaced ? 'bg-[#EAE5D7] text-[#0D0D0F]' : 'nexo-btn-yellow'
+                        }`}
+                      >
+                        {isPlaced ? 'Mover en mi estante →' : 'Colocar en mi estante 3D'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
         {tab === 'settings' && (
           <div className="space-y-5">
-            {/* Wood & Atmosphere Theme */}
+            {/* 1. Room Lighting Mode (Day / Sunset / Night) */}
             <div className="space-y-2">
-              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
-                Ambiente 3D
+              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78] flex items-center gap-1.5">
+                <Sun className="w-3.5 h-3.5" />
+                Iluminación de la habitación
               </h3>
-              <div className="grid grid-cols-1 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {(Object.keys(SHELF_THEMES) as ShelfThemeId[]).map((id) => {
                   const t = SHELF_THEMES[id];
+                  const active = themeId === id;
                   return (
                     <button
                       key={id}
+                      type="button"
                       onClick={() => setThemeId(id)}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-[10px] border-2 border-[#0D0D0F] text-left transition cursor-pointer ${
-                        themeId === id
+                      className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-[10px] border-2 border-[#0D0D0F] transition cursor-pointer ${
+                        active
                           ? 'bg-[#F5D000] text-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F]'
                           : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
                       }`}
                     >
-                      <span className="text-xs font-display font-bold">{t.name}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="w-4 h-4 rounded-full border-2 border-[#0D0D0F]"
-                          style={{ backgroundColor: t.woodPrimary }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border-2 border-[#0D0D0F]"
-                          style={{ backgroundColor: t.wallColor }}
-                        />
+                      <span className="text-lg leading-none">{t.emoji}</span>
+                      <span className="text-xs font-display font-bold">{t.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#5A5A66]">
+                {SHELF_THEMES[themeId]?.description}
+              </p>
+            </div>
+
+            {/* 2. Wood Color Finish */}
+            <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
+              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78] flex items-center gap-1.5">
+                <Palette className="w-3.5 h-3.5" />
+                Color de la madera
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(WOOD_FINISHES) as WoodFinishId[]).map((id) => {
+                  const w = WOOD_FINISHES[id];
+                  const active = currentWoodFinish === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setWoodFinish(id)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-[10px] border-2 border-[#0D0D0F] text-left transition cursor-pointer ${
+                        active
+                          ? 'bg-[#901D78] text-white shadow-[3px_3px_0_#0D0D0F]'
+                          : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
+                      }`}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full border-2 border-[#0D0D0F] shrink-0"
+                        style={{ backgroundColor: w.swatch }}
+                      />
+                      <span className="text-xs font-display font-bold truncate">{w.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Minimalist Wallpapers */}
+            <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
+              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78] flex items-center gap-1.5">
+                <Wallpaper className="w-3.5 h-3.5" />
+                Papel tapiz minimalista (pared)
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(WALLPAPERS) as WallpaperId[]).map((id) => {
+                  const wp = WALLPAPERS[id];
+                  const active = currentWallpaper === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setWallpaperId(id)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-[10px] border-2 border-[#0D0D0F] text-left transition cursor-pointer ${
+                        active
+                          ? 'bg-[#F5D000] text-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F]'
+                          : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
+                      }`}
+                    >
+                      <span
+                        className="w-6 h-6 rounded-[6px] border-2 border-[#0D0D0F] shrink-0"
+                        style={{
+                          background: wp.previewBg,
+                          backgroundSize: id === 'sage-dots' ? '8px 8px' : '12px 12px',
+                        }}
+                      />
+                      <span className="text-xs font-display font-bold truncate">{wp.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 4. Quick Jump between Bookcase Models */}
+            <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
+              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
+                Bibliotecas en la habitación
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {bookcaseUnlocks.map((bc) => {
+                  const active = activeBookcaseIndex === bc.index;
+                  return (
+                    <button
+                      key={bc.id}
+                      type="button"
+                      onClick={() => setActiveBookcaseIndex(bc.index)}
+                      className={`px-2.5 py-2 rounded-[10px] border-2 border-[#0D0D0F] text-left transition cursor-pointer ${
+                        active
+                          ? 'bg-[#0D0D0F] text-[#F5D000] shadow-[3px_3px_0_#901D78]'
+                          : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-display font-bold truncate">
+                          {bc.emoji} {bc.shortName}
+                        </span>
+                        {!bc.unlocked && <Lock className="w-3 h-3 shrink-0 opacity-70" />}
                       </div>
+                      <span
+                        className={`block font-mono-nexo text-[9px] mt-0.5 ${
+                          active ? 'text-white/75' : 'text-[#5A5A66]'
+                        }`}
+                      >
+                        {bc.mountedLabel}
+                      </span>
                     </button>
                   );
                 })}
@@ -332,8 +577,8 @@ export function SettingsDrawer() {
                 IA de Escaneo (Gemini opcional)
               </h3>
               <p className="text-[11px] text-[#5A5A66] leading-relaxed">
-                Sin API key se usa OCR gratuito en español. Si pegás tu clave de Google AI Studio,
-                activa Gemini 2.5 Flash.
+                BiblioNexo ya usa Gemini 2.5 Flash desde el servidor. Solo pegá tu clave si querés
+                usar tu propia cuota personal.
               </p>
               <input
                 type="password"

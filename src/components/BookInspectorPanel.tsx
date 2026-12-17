@@ -31,7 +31,15 @@ import {
   toggleReviewLike,
   type CommunityReview,
 } from '../services/socialService';
-import type { BookDisplayMode, ReadingStatus } from '../types/book';
+import {
+  BOOKCASE_MODELS,
+  encodeShelfIndex,
+  getBookcaseIndexFromShelf,
+  getLocalShelfIndex,
+  type BookDisplayMode,
+  type ReadingStatus,
+} from '../types/book';
+import { computeBookcaseUnlocks } from '../utils/achievements';
 
 const STATUS_OPTIONS: Array<{ id: ReadingStatus; label: string }> = [
   { id: 'unread', label: 'Pendiente' },
@@ -56,6 +64,7 @@ export function BookInspectorPanel() {
   const deleteBook = useLibraryStore((s) => s.deleteBook);
   const moveBookOrder = useLibraryStore((s) => s.moveBookOrder);
   const moveBookToShelf = useLibraryStore((s) => s.moveBookToShelf);
+  const setActiveBookcaseIndex = useLibraryStore((s) => s.setActiveBookcaseIndex);
   const setDisplayMode = useLibraryStore((s) => s.setDisplayMode);
   const setReadingStatus = useLibraryStore((s) => s.setReadingStatus);
   const setAccountOpen = useLibraryStore((s) => s.setAccountOpen);
@@ -625,26 +634,68 @@ export function BookInspectorPanel() {
                 ))}
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#5A5A66] flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5" /> Estante
-                </span>
-                <div className="flex gap-1.5">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => moveBookToShelf(book.id, idx)}
-                      className={`px-2.5 py-1.5 rounded-[6px] text-xs font-display font-bold border-2 border-[#0D0D0F] transition cursor-pointer ${
-                        book.shelfIndex === idx
-                          ? 'bg-[#0D0D0F] text-[#F5D000]'
-                          : 'bg-white text-[#1C1C22] hover:bg-[#EAE5D7]'
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {(() => {
+                const currentBc = getBookcaseIndexFromShelf(book.shelfIndex);
+                const currentLocal = getLocalShelfIndex(book.shelfIndex);
+                const unlocks = computeBookcaseUnlocks(myBooks);
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#5A5A66]">Biblioteca</span>
+                      <div className="flex flex-wrap justify-end gap-1">
+                        {BOOKCASE_MODELS.map((bc) => {
+                          const isUnlocked = unlocks[bc.index]?.unlocked;
+                          const isCurrent = currentBc === bc.index;
+                          return (
+                            <button
+                              key={bc.id}
+                              type="button"
+                              disabled={!isUnlocked}
+                              onClick={() => {
+                                moveBookToShelf(book.id, encodeShelfIndex(bc.index, currentLocal));
+                                setActiveBookcaseIndex(bc.index);
+                              }}
+                              title={isUnlocked ? bc.name : `Bloqueada: ${bc.unlockDesc}`}
+                              className={`px-2 py-1 rounded-[6px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] transition ${
+                                isCurrent
+                                  ? 'bg-[#901D78] text-white'
+                                  : isUnlocked
+                                  ? 'bg-white text-[#1C1C22] hover:bg-[#F5D000] cursor-pointer'
+                                  : 'bg-[#EAE5D7] text-[#5A5A66]/60 cursor-not-allowed'
+                              }`}
+                            >
+                              {bc.emoji} {bc.shortName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#5A5A66] flex items-center gap-1">
+                        <Layers className="w-3.5 h-3.5" /> Estante
+                      </span>
+                      <div className="flex gap-1.5">
+                        {[0, 1, 2, 3].map((idx) => (
+                          <button
+                            key={idx}
+                            onClick={() =>
+                              moveBookToShelf(book.id, encodeShelfIndex(currentBc, idx))
+                            }
+                            className={`px-2.5 py-1.5 rounded-[6px] text-xs font-display font-bold border-2 border-[#0D0D0F] transition cursor-pointer ${
+                              currentLocal === idx
+                                ? 'bg-[#0D0D0F] text-[#F5D000]'
+                                : 'bg-white text-[#1C1C22] hover:bg-[#EAE5D7]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#5A5A66]">Orden en fila</span>

@@ -16,7 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
-import type { BookDisplayMode } from '../types/book';
+import { encodeShelfIndex, type BookDisplayMode } from '../types/book';
+import { computeBookcaseUnlocks } from '../utils/achievements';
 import {
   buildFrameCorners,
   rotateDataUrl90,
@@ -75,6 +76,7 @@ const FACE_META: Record<
 export function ScannerModal() {
   const isOpen = useLibraryStore((s) => s.isScannerOpen);
   const spineEditBookId = useLibraryStore((s) => s.spineEditBookId);
+  const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const books = useLibraryStore((s) => s.books);
   const setOpen = useLibraryStore((s) => s.setScannerOpen);
   const addBook = useLibraryStore((s) => s.addBook);
@@ -591,6 +593,9 @@ export function ScannerModal() {
       return;
     }
 
+    const unlocks = computeBookcaseUnlocks(books);
+    const targetBookcase = unlocks[activeBookcaseIndex]?.unlocked ? activeBookcaseIndex : 0;
+
     addBook({
       title: title.trim(),
       author: author.trim() || 'Autor desconocido',
@@ -609,7 +614,7 @@ export function ScannerModal() {
       rating: 0,
       notes: '',
       review: '',
-      shelfIndex,
+      shelfIndex: encodeShelfIndex(targetBookcase, shelfIndex),
       displayMode,
       nexoId,
       isNexoEdition,

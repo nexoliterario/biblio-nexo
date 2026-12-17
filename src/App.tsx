@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   Instagram,
   Library,
   Loader2,
+  Lock,
   Menu,
   SlidersHorizontal,
   Sparkles,
@@ -25,7 +28,8 @@ import { AchievementToast } from './components/AchievementToast';
 import { BiblioNexoLogo } from './components/BiblioNexoLogo';
 import { useLibraryStore } from './store/useLibraryStore';
 import { countSharedBooks } from './services/socialService';
-import { computeAchievements } from './utils/achievements';
+import { computeAchievements, computeBookcaseUnlocks } from './utils/achievements';
+import { BOOKCASE_MODELS } from './types/book';
 
 export function App() {
   const books = useLibraryStore((s) => s.books);
@@ -36,6 +40,8 @@ export function App() {
   const profile = useLibraryStore((s) => s.profile);
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const isSettingsOpen = useLibraryStore((s) => s.isSettingsOpen);
+  const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
+  const stepBookcase = useLibraryStore((s) => s.stepBookcase);
 
   const initCloudAuth = useLibraryStore((s) => s.initCloudAuth);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
@@ -88,6 +94,9 @@ export function App() {
 
   const achievements = useMemo(() => computeAchievements(books), [books]);
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
+  const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(displayedBooks), [displayedBooks]);
+  const activeBookcase = BOOKCASE_MODELS[activeBookcaseIndex] || BOOKCASE_MODELS[0];
+  const activeBookcaseStatus = bookcaseUnlocks[activeBookcaseIndex];
 
   const sharedCount = useMemo(() => {
     if (!isVisitor || viewingProfile?.id === profile?.id) return 0;
@@ -270,6 +279,66 @@ export function App() {
       {/* Main 3D Bookshelf Stage */}
       <main className="relative flex-1 w-full overflow-hidden">
         <BookshelfScene />
+
+        {/* Subtle Semi-Transparent Left / Right Bookcase Panning Arrows */}
+        {!selectedBookId && (
+          <>
+            <button
+              type="button"
+              onClick={() => stepBookcase(-1)}
+              aria-label="Biblioteca anterior"
+              title="Ver biblioteca anterior"
+              className="absolute left-2.5 md:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 md:w-11 md:h-11 rounded-full bg-[#0D0D0F]/28 hover:bg-[#0D0D0F]/65 text-white/85 hover:text-[#F5D000] backdrop-blur-sm border border-white/25 flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95"
+            >
+              <ChevronLeft className="w-5 h-5 md:w-6 md:h-6" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => stepBookcase(1)}
+              aria-label="Siguiente biblioteca"
+              title="Ver siguiente biblioteca"
+              className="absolute right-2.5 md:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 md:w-11 md:h-11 rounded-full bg-[#0D0D0F]/28 hover:bg-[#0D0D0F]/65 text-white/85 hover:text-[#F5D000] backdrop-blur-sm border border-white/25 flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95"
+            >
+              <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
+            </button>
+
+            {/* Subtle Top-Center Active Bookcase Pill + Lock Hint if Locked */}
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-1.5">
+              <div className="px-3 py-1 rounded-full bg-[#0D0D0F]/45 backdrop-blur-md border border-white/20 text-white flex items-center gap-2">
+                <span className="text-xs">{activeBookcase.emoji}</span>
+                <span className="font-display font-bold text-[11px] tracking-wide">
+                  {activeBookcase.name}
+                </span>
+                <span className="font-mono-nexo text-[9px] text-white/75 uppercase hidden sm:inline">
+                  · {activeBookcase.mountedLabel}
+                </span>
+                <span className="flex items-center gap-1 ml-1">
+                  {BOOKCASE_MODELS.map((bc) => (
+                    <span
+                      key={bc.id}
+                      className={`w-1.5 h-1.5 rounded-full transition-all ${
+                        bc.index === activeBookcaseIndex
+                          ? 'bg-[#F5D000] scale-125'
+                          : 'bg-white/40'
+                      }`}
+                    />
+                  ))}
+                </span>
+              </div>
+
+              {!isVisitor && activeBookcaseStatus && !activeBookcaseStatus.unlocked && (
+                <div className="px-3 py-1 rounded-full bg-[#0D0D0F]/80 border border-[#F5D000]/60 text-[#F5D000] font-mono-nexo text-[10px] flex items-center gap-1.5 shadow-md">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>
+                    Vista previa · {activeBookcaseStatus.unlockDesc} ({activeBookcaseStatus.progress}/
+                    {activeBookcaseStatus.target})
+                  </span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         {isLoadingPublicView && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#F4F1E8]/80 backdrop-blur-sm">

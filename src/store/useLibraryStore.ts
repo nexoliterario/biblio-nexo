@@ -1,17 +1,23 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type {
-  Book,
-  BookDisplayMode,
-  DecorPlacement,
-  DecorSettings,
-  MovableDecorId,
-  ReadingStatus,
-  ShelfThemeId,
-  UserProfile,
+import {
+  BOOKCASE_MODELS,
+  encodeShelfIndex,
+  getBookcaseIndexFromShelf,
+  type Book,
+  type BookDisplayMode,
+  type DecorPlacement,
+  type DecorSettings,
+  type MovableDecorId,
+  type ReadingStatus,
+  type ShelfThemeId,
+  type UserProfile,
+  type WallpaperId,
+  type WoodFinishId,
 } from '../types/book';
 import {
   computeAchievements,
+  computeBookcaseUnlocks,
   DECOR_CATALOG,
   type AchievementStatus,
 } from '../utils/achievements';
@@ -51,6 +57,7 @@ function scheduleBookSync(userId: string, book: Book, delayMs = 350) {
 interface LibraryState {
   books: Book[];
   selectedBookId: string | null;
+  activeBookcaseIndex: number;
   themeId: ShelfThemeId;
   decor: DecorSettings;
   geminiApiKey: string;
@@ -95,11 +102,15 @@ interface LibraryState {
   updateBook: (id: string, patch: Partial<Book>) => void;
   deleteBook: (id: string) => void;
   selectBook: (id: string | null) => void;
+  setActiveBookcaseIndex: (index: number) => void;
+  stepBookcase: (delta: -1 | 1) => void;
   moveBookOrder: (id: string, direction: 'left' | 'right') => void;
   moveBookToShelf: (id: string, shelfIndex: number) => void;
   setDisplayMode: (id: string, mode: BookDisplayMode) => void;
   setReadingStatus: (id: string, status: ReadingStatus) => void;
   setThemeId: (themeId: ShelfThemeId) => void;
+  setWoodFinish: (woodFinish: WoodFinishId) => void;
+  setWallpaperId: (wallpaperId: WallpaperId) => void;
   toggleDecor: (key: MovableDecorId | 'fairyLights') => void;
   setDecorPlacement: (id: MovableDecorId, patch: Partial<DecorPlacement>) => void;
   setGeminiApiKey: (key: string) => void;
@@ -315,12 +326,15 @@ export const useLibraryStore = create<LibraryState>()(
     (set, get) => ({
       books: createInitialBooks(),
       selectedBookId: null,
+      activeBookcaseIndex: 0,
       themeId: 'nexo-editorial',
       decor: {
         candle: true,
         plant: true,
         fairyLights: true,
         mug: true,
+        woodFinish: 'dark-wood',
+        wallpaperId: 'plain',
       },
       geminiApiKey: import.meta.env.VITE_GEMINI_API_KEY || '',
       isScannerOpen: false,
@@ -523,11 +537,20 @@ export const useLibraryStore = create<LibraryState>()(
           set({ selectedBookId: existing.id });
           return existing.id;
         }
-        const counts = [0, 1, 2].map(
-          (idx) => get().books.filter((b) => b.shelfIndex === idx).length
+        const activeIdx = get().activeBookcaseIndex;
+        const unlocks = computeBookcaseUnlocks(get().books);
+        const targetBookcase = unlocks[activeIdx]?.unlocked ? activeIdx : 0;
+        const counts = [0, 1, 2, 3].map(
+          (localIdx) =>
+            get().books.filter(
+              (b) => b.shelfIndex === encodeShelfIndex(targetBookcase, localIdx)
+            ).length
         );
-        const autoShelf = counts.indexOf(Math.min(...counts));
-        const shelfIndex = preferredShelf !== undefined ? preferredShelf : autoShelf;
+        const autoLocalShelf = counts.indexOf(Math.min(...counts));
+        const shelfIndex =
+          preferredShelf !== undefined
+            ? preferredShelf
+            : encodeShelfIndex(targetBookcase, autoLocalShelf);
 
         return get().addBook({
           title: item.title,
@@ -621,7 +644,34 @@ export const useLibraryStore = create<LibraryState>()(
         }
       },
 
-      selectBook: (id) => set({ selectedBookId: id }),
+      selectBook: (id) => {
+        if (!id) {
+          set({ selectedBookId: null });
+          return;
+        }
+        const state = get();
+        const activeList = state.viewingProfile ? state.viewingBooks : state.books;
+        const found = activeList.find((b) => b.id === id);
+        if (found) {
+          set({
+            selectedBookId: id,
+            activeBookcaseIndex: getBookcaseIndexFromShelf(found.shelfIndex),
+          });
+        } else {
+          set({ selectedBookId: id });
+        }
+      },
+
+      setActiveBookcaseIndex: (index) => {
+        const clamped = Math.max(0, Math.min(BOOKCASE_MODELS.length - 1, index));
+        set({ activeBookcaseIndex: clamped, selectedBookId: null });
+      },
+
+      stepBookcase: (delta) => {
+        const total = BOOKCASE_MODELS.length;
+        const next = (get().activeBookcaseIndex + delta + total) % total;
+        set({ activeBookcaseIndex: next, selectedBookId: null });
+      },
 
       moveBookOrder: (id, direction) => {
         const affected: Book[] = [];
@@ -689,6 +739,30 @@ export const useLibraryStore = create<LibraryState>()(
         const profile = get().profile;
         if (profile) {
           updateUserProfile(profile.id, { themeId })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
+
+      setWoodFinish: (woodFinish) => {
+        const current = get().decor;
+        const nextDecor: DecorSettings = { ...current, woodFinish };
+        set({ decor: nextDecor });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
+
+      setWallpaperId: (wallpaperId) => {
+        const current = get().decor;
+        const nextDecor: DecorSettings = { ...current, wallpaperId };
+        set({ decor: nextDecor });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
             .then((p) => set({ profile: p }))
             .catch(() => {});
         }

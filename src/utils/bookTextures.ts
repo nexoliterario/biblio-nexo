@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Book } from '../types/book';
+import { WALLPAPERS, type Book, type WallpaperId } from '../types/book';
 
 export function createSpineTexture(book: Book): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -185,16 +185,16 @@ export function createWoodTexture(primary: string, secondary: string): THREE.Can
   ctx.fillStyle = primary;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Organic wood grain streaks
-  for (let i = 0; i < 160; i++) {
-    const y = (i / 160) * 512;
-    ctx.strokeStyle = i % 2 === 0 ? secondary : 'rgba(255,220,180,0.06)';
-    ctx.globalAlpha = 0.22 + (i % 5) * 0.05;
-    ctx.lineWidth = 1 + (i % 4);
+  // Subtle organic wood grain streaks (works cleanly on white, light oak, dark walnut & matte black)
+  for (let i = 0; i < 150; i++) {
+    const y = (i / 150) * 512;
+    ctx.strokeStyle = i % 2 === 0 ? secondary : 'rgba(255,255,255,0.05)';
+    ctx.globalAlpha = 0.16 + (i % 5) * 0.04;
+    ctx.lineWidth = 1 + (i % 3);
     ctx.beginPath();
     ctx.moveTo(0, y);
     for (let x = 0; x <= 512; x += 64) {
-      const wave = Math.sin(x * 0.015 + i * 0.4) * 4;
+      const wave = Math.sin(x * 0.015 + i * 0.4) * 3.5;
       ctx.lineTo(x, y + wave);
     }
     ctx.stroke();
@@ -206,5 +206,143 @@ export function createWoodTexture(primary: string, secondary: string): THREE.Can
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2, 1);
+  return texture;
+}
+
+export function createWallpaperTexture(wallpaperId: WallpaperId): THREE.CanvasTexture {
+  const meta = WALLPAPERS[wallpaperId] || WALLPAPERS.plain;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = meta.baseColor;
+  ctx.fillRect(0, 0, 512, 512);
+
+  if (wallpaperId === 'plain') {
+    // Ultra-subtle fine paper grain
+    for (let i = 0; i < 1800; i++) {
+      const x = (i * 197) % 512;
+      const y = (i * 353) % 512;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.018)' : 'rgba(255,255,255,0.03)';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  } else if (wallpaperId === 'stripes') {
+    // Minimalist thin vertical tone-on-tone stripes
+    for (let x = 0; x < 512; x += 32) {
+      ctx.fillStyle = meta.accentColor;
+      ctx.globalAlpha = 0.52;
+      ctx.fillRect(x, 0, 6, 512);
+      ctx.globalAlpha = 0.22;
+      ctx.fillRect(x + 12, 0, 2, 512);
+    }
+    ctx.globalAlpha = 1;
+  } else if (wallpaperId === 'chevron') {
+    // Delicate geometric minimalist chevron / herringbone lines
+    ctx.strokeStyle = meta.accentColor;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.65;
+    const step = 32;
+    for (let y = -step; y < 512 + step; y += step) {
+      ctx.beginPath();
+      for (let x = 0; x <= 512; x += step) {
+        const py = y + ((x / step) % 2 === 0 ? 0 : step * 0.45);
+        if (x === 0) ctx.moveTo(x, py);
+        else ctx.lineTo(x, py);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else if (wallpaperId === 'plaster') {
+    // Soft venetian plaster / subtle marble clouds (inspired by architectural stone walls)
+    for (let i = 0; i < 48; i++) {
+      const cx = (i * 137) % 512;
+      const cy = (i * 211) % 512;
+      const r = 60 + (i % 5) * 32;
+      const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      grad.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(140,136,128,0.11)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+    }
+    // Delicate marble veins
+    ctx.strokeStyle = 'rgba(130,126,118,0.14)';
+    ctx.lineWidth = 1.5;
+    for (let v = 0; v < 5; v++) {
+      ctx.beginPath();
+      let vx = 0;
+      let vy = 60 + v * 95;
+      ctx.moveTo(vx, vy);
+      while (vx < 512) {
+        vx += 36;
+        vy += Math.sin(vx * 0.025 + v * 1.7) * 14;
+        ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+    }
+  } else if (wallpaperId === 'sage-dots') {
+    // Minimalist sage linen with delicate architectural pin-dots
+    ctx.fillStyle = 'rgba(90, 105, 86, 0.22)';
+    const gap = 36;
+    for (let row = 0; row < 512 / gap; row++) {
+      const offset = row % 2 === 0 ? 0 : gap / 2;
+      for (let col = 0; col < 512 / gap + 1; col++) {
+        ctx.beginPath();
+        ctx.arc(col * gap + offset, row * gap + 14, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(9, 4.5);
+  return texture;
+}
+
+export function createFloorTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm natural light-oak architectural floor planks
+  ctx.fillStyle = '#c8b49a';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const plankH = 64;
+  const tones = ['#cbb79d', '#c2ad91', '#d0bea5', '#bfa98d'];
+  for (let row = 0; row < 8; row++) {
+    const y = row * plankH;
+    const offset = (row % 2) * 180;
+    for (let p = -1; p < 3; p++) {
+      const x = p * 256 + offset;
+      ctx.fillStyle = tones[(row + Math.abs(p)) % tones.length];
+      ctx.fillRect(x, y, 255, plankH - 1.5);
+
+      // Subtle wood grain inside each plank
+      ctx.strokeStyle = 'rgba(95, 70, 45, 0.08)';
+      ctx.lineWidth = 1;
+      for (let g = 6; g < plankH - 4; g += 8) {
+        ctx.beginPath();
+        ctx.moveTo(x, y + g);
+        ctx.lineTo(x + 255, y + g + Math.sin(g + row) * 2);
+        ctx.stroke();
+      }
+
+      // Plank joint shadow
+      ctx.strokeStyle = 'rgba(70, 52, 34, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 0.5, y + 0.5, 255, plankH - 1);
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(8, 3.5);
   return texture;
 }

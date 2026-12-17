@@ -1,4 +1,10 @@
-import type { Book, DecorPlacement, MovableDecorId } from '../types/book';
+import {
+  BOOKCASE_MODELS,
+  type Book,
+  type BookcaseModelId,
+  type DecorPlacement,
+  type MovableDecorId,
+} from '../types/book';
 
 export interface DecorItemMeta {
   id: MovableDecorId;
@@ -135,4 +141,54 @@ export function getUnlockedDecorSet(books: Book[]): Set<MovableDecorId> {
     if (ach.unlocked) unlocked.add(ach.decorId);
   }
   return unlocked;
+}
+
+export interface BookcaseUnlockStatus {
+  id: BookcaseModelId;
+  index: number;
+  name: string;
+  shortName: string;
+  emoji: string;
+  mounted: 'floor' | 'wall';
+  mountedLabel: string;
+  description: string;
+  unlockTitle: string;
+  unlockDesc: string;
+  progress: number;
+  target: number;
+  unlocked: boolean;
+}
+
+export function computeBookcaseUnlocks(books: Book[]): BookcaseUnlockStatus[] {
+  const totalBooks = books.length;
+  const readCount = books.filter((b) => b.readingStatus === 'read').length;
+
+  return BOOKCASE_MODELS.map((model) => {
+    let progress = 1;
+    let target = 1;
+    if (model.id === 'floating-shelves') {
+      progress = Math.min(totalBooks, 4);
+      target = 4;
+    } else if (model.id === 'zigzag') {
+      progress = Math.min(readCount, 3);
+      target = 3;
+    } else if (model.id === 'led-cabinet') {
+      progress = Math.min(totalBooks, 8);
+      target = 8;
+    }
+    return {
+      ...model,
+      progress,
+      target,
+      unlocked: progress >= target,
+    };
+  });
+}
+
+export function getUnlockedBookcaseSet(books: Book[]): Set<BookcaseModelId> {
+  const set = new Set<BookcaseModelId>();
+  for (const bc of computeBookcaseUnlocks(books)) {
+    if (bc.unlocked) set.add(bc.id);
+  }
+  return set;
 }

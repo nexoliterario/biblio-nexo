@@ -47,6 +47,11 @@ import {
   StarLamp,
 } from './DecorProps';
 import { DECOR_CATALOG, getVisibleBookcaseModels } from '../../utils/achievements';
+import { ReadingCounterSign } from './ReadingCounterSign';
+
+const COUNTER_OFFSET_X = 1.66;
+const COUNTER_Y = 1.62;
+const COUNTER_Z = WALL_Z + 0.04;
 
 interface CameraLayout {
   cameraPos: [number, number, number];
@@ -67,14 +72,17 @@ function CameraOrbitControls({
   layout,
   isPortrait,
   activeTargetX,
+  counterFocusPos,
 }: {
   layout: CameraLayout;
   isPortrait: boolean;
   activeTargetX: number;
+  counterFocusPos: [number, number, number] | null;
 }) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<ThreeOrbitControls | null>(null);
   const currentCenterXRef = useRef(activeTargetX);
+  const wasFocusedRef = useRef(false);
 
   useEffect(() => {
     const startX = activeTargetX;
@@ -105,7 +113,46 @@ function CameraOrbitControls({
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
+    const speed = Math.min(1, delta * 7.0);
 
+    if (counterFocusPos) {
+      wasFocusedRef.current = true;
+      controls.minDistance = 0.85;
+      const [cx, cy, cz] = counterFocusPos;
+      // Center the wooden sign squarely in the viewport so inline controls sit directly on the sign!
+      const zoomDist = isPortrait ? 1.85 : 1.38;
+      const desiredTarget = new THREE.Vector3(cx + 0.03, cy - 0.03, cz);
+      const desiredCam = new THREE.Vector3(cx + 0.03, cy - 0.02, cz + zoomDist);
+
+      controls.target.lerp(desiredTarget, speed);
+      camera.position.lerp(desiredCam, speed);
+      currentCenterXRef.current = controls.target.x;
+      controls.update();
+      return;
+    }
+
+    if (wasFocusedRef.current) {
+      // Smoothly zoom back out to the active bookcase view when closing the counter editor
+      const desiredTarget = new THREE.Vector3(activeTargetX, layout.targetY, 0);
+      const desiredCam = new THREE.Vector3(
+        activeTargetX + layout.cameraPos[0],
+        layout.cameraPos[1],
+        layout.cameraPos[2]
+      );
+      controls.target.lerp(desiredTarget, speed);
+      camera.position.lerp(desiredCam, speed);
+      currentCenterXRef.current = controls.target.x;
+
+      if (camera.position.distanceTo(desiredCam) < 0.06) {
+        wasFocusedRef.current = false;
+        controls.minDistance = isPortrait ? 4.0 : 4.2;
+        currentCenterXRef.current = activeTargetX;
+      }
+      controls.update();
+      return;
+    }
+
+    controls.minDistance = isPortrait ? 4.0 : 4.2;
     const desiredX = activeTargetX;
     const prevX = currentCenterXRef.current;
     if (Math.abs(desiredX - prevX) > 0.001) {
@@ -271,19 +318,43 @@ const ALL_DECOR_IDS: MovableDecorId[] = [
   'quill',
 ];
 
-function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
+function RoomBookcasesAndBooks({
+  isPortrait,
+  counterPos,
+}: {
+  isPortrait: boolean;
+  counterPos: [number, number, number];
+}) {
   const viewingProfile = useLibraryStore((s) => s.viewingProfile);
   const viewingBooks = useLibraryStore((s) => s.viewingBooks);
   const myBooks = useLibraryStore((s) => s.books);
+  const myProfile = useLibraryStore((s) => s.profile);
   const myThemeId = useLibraryStore((s) => s.themeId);
   const myDecor = useLibraryStore((s) => s.decor);
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
+  const isReadingCounterFocused = useLibraryStore((s) => s.isReadingCounterFocused);
+  const setReadingCounterFocused = useLibraryStore((s) => s.setReadingCounterFocused);
 
   const books = viewingProfile ? viewingBooks : myBooks;
+  const activeProfile = viewingProfile || myProfile;
   const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
   const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const isNight = themeId === 'dark-academia';
+
+  const counterCount =
+    decor.readingCounterCount !== undefined
+      ? decor.readingCounterCount
+      : books.filter((b) => b.readingStatus === 'read').length;
+  const defaultCounterName = activeProfile?.displayName
+    ? `Biblioteca de ${activeProfile.displayName.split(' ')[0]}`
+    : activeProfile?.username
+    ? `Biblioteca de @${activeProfile.username}`
+    : 'Mi Biblioteca';
+  const counterLabel =
+    decor.readingCounterName !== undefined && decor.readingCounterName.trim().length > 0
+      ? decor.readingCounterName
+      : defaultCounterName;
 
   const woodTextures = useMemo(() => {
     const map = {} as Record<WoodFinishId, THREE.CanvasTexture>;
@@ -584,6 +655,16 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
         <GoldenQuillTrophy position={decorWorldPositions.get('quill')!.position} />
       )}
 
+      {/* Hanging BookTok "Libros leídos este año" Wooden Counter next to Primary Bookcase */}
+      <ReadingCounterSign
+        position={counterPos}
+        count={counterCount}
+        label={counterLabel}
+        isFocused={isReadingCounterFocused}
+        hideBannerText={isReadingCounterFocused && !viewingProfile}
+        onSelect={() => setReadingCounterFocused(!isReadingCounterFocused)}
+      />
+
       {/* 3D Books across all Bookcases */}
       {bookPlacements.map(({ book, position, rotation, focusCenterX }) => (
         <Book3D
@@ -612,6 +693,8 @@ export function BookshelfScene() {
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
+  const isReadingCounterFocused = useLibraryStore((s) => s.isReadingCounterFocused);
+  const setReadingCounterFocused = useLibraryStore((s) => s.setReadingCounterFocused);
   const theme = SHELF_THEMES[themeId] || SHELF_THEMES['nexo-editorial'];
 
   const visibleModels = useMemo(
@@ -623,6 +706,17 @@ export function BookshelfScene() {
     visibleModels.findIndex((m) => m.index === activeBookcaseIndex)
   );
   const activeTargetX = activeSlotIdx * BOOKCASE_SPACING;
+
+  const primaryIdx = decor?.primaryBookcaseIndex ?? 0;
+  const primarySlotIdx = Math.max(
+    0,
+    visibleModels.findIndex((m) => m.index === primaryIdx)
+  );
+  const counterPos: [number, number, number] = [
+    primarySlotIdx * BOOKCASE_SPACING + COUNTER_OFFSET_X,
+    COUNTER_Y,
+    COUNTER_Z,
+  ];
 
   return (
     <div className="w-full h-full relative">
@@ -637,18 +731,23 @@ export function BookshelfScene() {
         }}
         onPointerMissed={() => {
           if (selectedBookId) selectBook(null);
+          if (isReadingCounterFocused) setReadingCounterFocused(false);
         }}
       >
         <color attach="background" args={[theme.bgColor]} />
         <fog attach="fog" args={[theme.bgColor, 11, 22]} />
 
-        <RoomLightingRig theme={theme} activeTargetX={activeTargetX} />
+        <RoomLightingRig
+          theme={theme}
+          activeTargetX={isReadingCounterFocused ? counterPos[0] : activeTargetX}
+        />
         <RoomEnvironment theme={theme} />
-        <RoomBookcasesAndBooks isPortrait={isPortrait} />
+        <RoomBookcasesAndBooks isPortrait={isPortrait} counterPos={counterPos} />
         <CameraOrbitControls
           layout={layout}
           isPortrait={isPortrait}
           activeTargetX={activeTargetX}
+          counterFocusPos={isReadingCounterFocused ? counterPos : null}
         />
       </Canvas>
     </div>

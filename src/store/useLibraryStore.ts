@@ -71,6 +71,7 @@ interface LibraryState {
   isCatalogOpen: boolean;
   isAccountOpen: boolean;
   isCommunityOpen: boolean;
+  isReadingCounterFocused: boolean;
   storyShareTarget: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null;
   unlockedAchievementIds: MovableDecorId[];
   achievementToast: AchievementStatus | null;
@@ -128,6 +129,8 @@ interface LibraryState {
   setCatalogOpen: (open: boolean) => void;
   setAccountOpen: (open: boolean) => void;
   setCommunityOpen: (open: boolean) => void;
+  setReadingCounterFocused: (focused: boolean) => void;
+  updateReadingCounter: (patch: { count?: number; name?: string }) => void;
   setStoryShareTarget: (target: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null) => void;
   dismissAchievementToast: () => void;
   checkNewAchievements: () => void;
@@ -351,6 +354,7 @@ export const useLibraryStore = create<LibraryState>()(
       isCatalogOpen: false,
       isAccountOpen: false,
       isCommunityOpen: false,
+      isReadingCounterFocused: false,
       storyShareTarget: null,
       unlockedAchievementIds: ['crystal', 'hourglass'],
       achievementToast: null,
@@ -972,6 +976,29 @@ export const useLibraryStore = create<LibraryState>()(
       setCatalogOpen: (isCatalogOpen) => set({ isCatalogOpen }),
       setAccountOpen: (isAccountOpen) => set({ isAccountOpen }),
       setCommunityOpen: (isCommunityOpen) => set({ isCommunityOpen }),
+      setReadingCounterFocused: (isReadingCounterFocused) =>
+        set((state) => ({
+          isReadingCounterFocused,
+          selectedBookId: isReadingCounterFocused ? null : state.selectedBookId,
+          isSettingsOpen: isReadingCounterFocused ? false : state.isSettingsOpen,
+        })),
+      updateReadingCounter: (patch) => {
+        const current = get().decor;
+        const nextDecor: DecorSettings = {
+          ...current,
+          ...(patch.count !== undefined
+            ? { readingCounterCount: Math.max(0, Math.min(999, Math.floor(patch.count))) }
+            : {}),
+          ...(patch.name !== undefined ? { readingCounterName: patch.name.slice(0, 36) } : {}),
+        };
+        set({ decor: nextDecor });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
       setStoryShareTarget: (storyShareTarget) => set({ storyShareTarget }),
       dismissAchievementToast: () => set({ achievementToast: null }),
 

@@ -25,6 +25,7 @@ import { AccountModal } from './components/AccountModal';
 import { CommunityModal } from './components/CommunityModal';
 import { StoryShareModal } from './components/StoryShareModal';
 import { AchievementToast } from './components/AchievementToast';
+import { ReadingCounterPanel } from './components/ReadingCounterPanel';
 import { BiblioNexoLogo } from './components/BiblioNexoLogo';
 import { useLibraryStore } from './store/useLibraryStore';
 import { countSharedBooks } from './services/socialService';
@@ -44,6 +45,8 @@ export function App() {
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
   const isSettingsOpen = useLibraryStore((s) => s.isSettingsOpen);
+  const isReadingCounterFocused = useLibraryStore((s) => s.isReadingCounterFocused);
+  const setReadingCounterFocused = useLibraryStore((s) => s.setReadingCounterFocused);
   const nexoCatalogCount = useLibraryStore((s) => s.nexoCatalog.length);
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const stepBookcase = useLibraryStore((s) => s.stepBookcase);
@@ -101,17 +104,27 @@ export function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Escape') {
         if (menuOpen) setMenuOpen(false);
+        else if (isReadingCounterFocused) setReadingCounterFocused(false);
         else if (selectedBookId) selectBook(null);
         else if (isSettingsOpen) setSettingsOpen(false);
-      } else if (!selectedBookId && e.key === 'ArrowLeft') {
+      } else if (!selectedBookId && !isReadingCounterFocused && e.key === 'ArrowLeft') {
         stepBookcase(-1);
-      } else if (!selectedBookId && e.key === 'ArrowRight') {
+      } else if (!selectedBookId && !isReadingCounterFocused && e.key === 'ArrowRight') {
         stepBookcase(1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, selectedBookId, isSettingsOpen, selectBook, setSettingsOpen, stepBookcase]);
+  }, [
+    menuOpen,
+    selectedBookId,
+    isReadingCounterFocused,
+    isSettingsOpen,
+    selectBook,
+    setReadingCounterFocused,
+    setSettingsOpen,
+    stepBookcase,
+  ]);
 
   const isVisitor = Boolean(viewingProfile);
   const displayedBooks = isVisitor ? viewingBooks : books;
@@ -314,7 +327,7 @@ export function App() {
         <BookshelfScene />
 
         {/* Subtle Semi-Transparent Left / Right Bookcase Panning Arrows (only when >1 bookcase is visible) */}
-        {!selectedBookId && visibleBookcases.length > 1 && (
+        {!selectedBookId && !isReadingCounterFocused && visibleBookcases.length > 1 && (
           <>
             <button
               type="button"
@@ -339,7 +352,7 @@ export function App() {
         )}
 
         {/* Only show a discreet lock hint when previewing a locked bookcase */}
-        {!selectedBookId && !isVisitor && activeBookcaseStatus && !activeBookcaseStatus.unlocked && (
+        {!selectedBookId && !isReadingCounterFocused && !isVisitor && activeBookcaseStatus && !activeBookcaseStatus.unlocked && (
           <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#0D0D0F]/80 border border-[#F5D000]/60 text-[#F5D000] font-mono-nexo text-[10px] flex items-center gap-1.5 shadow-md">
             <Lock className="w-3 h-3 shrink-0" />
             <span>
@@ -373,7 +386,7 @@ export function App() {
         )}
 
         {/* Unified Floating Action Dock (PC & Mobile!) — 3 Primary Creative Actions */}
-        {!selectedBookId && !isSettingsOpen && !isVisitor && (
+        {!selectedBookId && !isSettingsOpen && !isReadingCounterFocused && !isVisitor && (
           <nav className="fixed bottom-3.5 md:bottom-5 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-1.5rem)] max-w-[430px] pb-[env(safe-area-inset-bottom)]">
             <div className="grid grid-cols-3 gap-2 p-2 rounded-[14px] bg-[#F4F1E8]/95 backdrop-blur-md border-2 border-[#0D0D0F] shadow-[5px_5px_0_#0D0D0F]">
               <button
@@ -430,6 +443,9 @@ export function App() {
 
       {/* 9:16 Instagram Story Card Generator */}
       <StoryShareModal />
+
+      {/* Hanging Wooden Annual Reading Counter Editor */}
+      <ReadingCounterPanel />
     </div>
   );
 }

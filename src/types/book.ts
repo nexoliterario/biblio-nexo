@@ -91,6 +91,8 @@ export interface DecorSettings {
   wallpaperId?: WallpaperId;
   primaryBookcaseIndex?: number;
   hiddenBookcases?: BookcaseModelId[];
+  readingCounterCount?: number;
+  readingCounterName?: string;
 }
 
 export interface WoodFinishMeta {

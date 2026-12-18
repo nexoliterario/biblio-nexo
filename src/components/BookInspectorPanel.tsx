@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { buildReviewShareUrl } from '../services/cloudSync';
+import { isNexoReaderUrl } from '../services/nexoCatalog';
 import { transcribeSynopsisFromPhoto } from '../services/bookRecognition';
 import {
   fetchCommunityReviewsForBook,
@@ -366,6 +367,20 @@ export function BookInspectorPanel() {
           </div>
         </div>
 
+        {/* Direct NexoReader CTA when this 3D book is a NexoReader anthology ebook */}
+        {isNexoReaderUrl(book.storeUrl) && (
+          <a
+            href={book.storeUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="nexo-btn nexo-btn-yellow w-full py-2.5 px-3.5 text-xs sm:text-sm flex items-center justify-center gap-2"
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>Leer esta antología en NexoReader</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        )}
+
         {/* Share to Instagram Stories / Link Row */}
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -418,7 +433,8 @@ export function BookInspectorPanel() {
                   rel="noreferrer"
                   className="font-mono-nexo text-[10px] font-bold text-[#901D78] hover:underline flex items-center gap-1"
                 >
-                  TIENDA NEXO <ExternalLink className="w-3 h-3" />
+                  {isNexoReaderUrl(book.storeUrl) ? 'NEXOREADER' : 'TIENDA NEXO'}{' '}
+                  <ExternalLink className="w-3 h-3" />
                 </a>
               )}
             </div>

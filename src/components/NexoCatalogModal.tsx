@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ExternalLink, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { findDuplicateBook } from '../services/socialService';
-import { resolveNexoCoverUrl } from '../services/nexoCatalog';
+import { isNexoReaderUrl, resolveNexoCoverUrl } from '../services/nexoCatalog';
 import { encodeShelfIndex } from '../types/book';
 import { computeBookcaseUnlocks } from '../utils/achievements';
 
 const CATEGORIES = [
   { id: 'all', label: 'Todos' },
+  { id: 'nexoreader', label: '📖 NexoReader' },
   { id: 'fantasia-scifi', label: 'Fantasía & Sci-Fi' },
   { id: 'terror', label: 'Terror' },
   { id: 'ficcion', label: 'Ficción' },
@@ -41,7 +42,11 @@ export function NexoCatalogModal() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return nexoCatalog.filter((item) => {
-      if (activeCategory !== 'all' && item.categoryKey !== activeCategory) return false;
+      if (activeCategory === 'nexoreader') {
+        if (!isNexoReaderUrl(item.storeUrl)) return false;
+      } else if (activeCategory !== 'all' && item.categoryKey !== activeCategory) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -199,7 +204,8 @@ export function NexoCatalogModal() {
                         rel="noreferrer"
                         className="text-[11px] font-mono-nexo text-[#5A5A66] hover:text-[#901D78] flex items-center gap-1"
                       >
-                        Tienda <ExternalLink className="w-3 h-3" />
+                        {isNexoReaderUrl(item.storeUrl) ? 'Leer en NexoReader' : 'Tienda'}{' '}
+                        <ExternalLink className="w-3 h-3" />
                       </a>
 
                       {isAdded ? (

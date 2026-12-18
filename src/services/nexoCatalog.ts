@@ -71,6 +71,64 @@ export function resolveNexoCoverUrl(rawUrl: string): string {
   return rawUrl;
 }
 
+export function isNexoReaderUrl(url?: string): boolean {
+  return Boolean(url && url.includes('ebooks.nexoliterario.com'));
+}
+
+export const NEXO_READER_ANTHOLOGIES: NexoCatalogItem[] = [
+  {
+    id: 'ecos-del-mas-alla',
+    title: 'Ecos del Más Allá',
+    author: 'Varios Autores · Nexo Editorial',
+    genre: 'Antología · Terror & Microrrelatos',
+    categoryKey: 'terror',
+    badge: 'Ebook NexoReader',
+    comingSoon: false,
+    synopsis:
+      'Antología de 21 microrrelatos de terror, suspenso y lo sobrenatural reunidos por Nexo Editorial. Disponible para leer en formato interactivo en NexoReader.',
+    coverUrl: 'https://nexoliterario.com/assets/img/books/ecos-del-mas-alla.jpg',
+    storeUrl: 'https://ebooks.nexoliterario.com/?book=ecos-del-mas-alla',
+    pageCount: 24,
+    spineColor: '#181618',
+    accentColor: '#c81e1e',
+    textColor: '#f0ece6',
+  },
+  {
+    id: 'de-hadas-y-veneno',
+    title: 'De Hadas y Veneno',
+    author: 'Varios Autores · Nexo Editorial',
+    genre: 'Antología · Fantasía & Microrrelatos',
+    categoryKey: 'fantasia-scifi',
+    badge: 'Ebook NexoReader',
+    comingSoon: false,
+    synopsis:
+      'Antología de 65 microrrelatos de fantasía divididos en dos tomos —Promesa y Maldición— donde la magia, el bosque y el peligro conviven en pocas palabras. Disponible en NexoReader.',
+    coverUrl: 'https://nexoliterario.com/assets/img/books/de-hadas-y-veneno.jpg',
+    storeUrl: 'https://ebooks.nexoliterario.com/?book=de-hadas-y-veneno',
+    pageCount: 72,
+    spineColor: '#161214',
+    accentColor: '#c94fb0',
+    textColor: '#f5efe6',
+  },
+  {
+    id: 'ventana-exterior',
+    title: 'Ventana Exterior',
+    author: 'Varios Autores · Nexo Editorial',
+    genre: 'Antología · Ciencia Ficción',
+    categoryKey: 'fantasia-scifi',
+    badge: 'Ebook NexoReader',
+    comingSoon: false,
+    synopsis:
+      'Una mirada especulativa hacia el futuro a través de 27 microrrelatos de ciencia ficción escritos por más de veinte autores. Disponible para leer gratis en NexoReader.',
+    coverUrl: 'https://nexoliterario.com/assets/img/books/ventana-exterior.jpg',
+    storeUrl: 'https://ebooks.nexoliterario.com/?book=ventana-exterior',
+    pageCount: 31,
+    spineColor: '#101533',
+    accentColor: '#22d3ee',
+    textColor: '#ffffff',
+  },
+];
+
 const RAW_NEXO_BOOKS: Array<{
   id: string;
   title: string;
@@ -350,25 +408,28 @@ const RAW_NEXO_BOOKS: Array<{
   },
 ];
 
-export const NEXO_CATALOG_FALLBACK: NexoCatalogItem[] = RAW_NEXO_BOOKS.map((item) => {
-  const style = getGenreStyle(item.categoryKey);
-  return {
-    id: item.id,
-    title: item.title,
-    author: item.author,
-    genre: item.genre,
-    categoryKey: item.categoryKey,
-    badge: item.badge,
-    comingSoon: Boolean(item.comingSoon),
-    synopsis: item.synopsis,
-    coverUrl: item.coverUrl,
-    storeUrl: item.storeUrl || 'https://nexoliterario.store/',
-    pageCount: style.defaultPages,
-    spineColor: style.spineColor,
-    accentColor: style.accentColor,
-    textColor: style.textColor,
-  };
-});
+export const NEXO_CATALOG_FALLBACK: NexoCatalogItem[] = [
+  ...NEXO_READER_ANTHOLOGIES,
+  ...RAW_NEXO_BOOKS.map((item) => {
+    const style = getGenreStyle(item.categoryKey);
+    return {
+      id: item.id,
+      title: item.title,
+      author: item.author,
+      genre: item.genre,
+      categoryKey: item.categoryKey,
+      badge: item.badge,
+      comingSoon: Boolean(item.comingSoon),
+      synopsis: item.synopsis,
+      coverUrl: item.coverUrl,
+      storeUrl: item.storeUrl || 'https://nexoliterario.store/',
+      pageCount: style.defaultPages,
+      spineColor: style.spineColor,
+      accentColor: style.accentColor,
+      textColor: style.textColor,
+    };
+  }),
+];
 
 /** Simple RFC-4180 CSV parser for Nexo's live Google Sheets catalog */
 function parseCsvRows(csvText: string): string[][] {
@@ -493,7 +554,12 @@ export async function fetchLiveNexoCatalog(): Promise<{
     }
 
     if (parsed.length > 0) {
-      return { items: parsed, source: 'live' };
+      const parsedIds = new Set(parsed.map((item) => item.id));
+      const merged = [
+        ...NEXO_READER_ANTHOLOGIES.filter((a) => !parsedIds.has(a.id)),
+        ...parsed,
+      ];
+      return { items: merged, source: 'live' };
     }
     return { items: NEXO_CATALOG_FALLBACK, source: 'fallback' };
   } catch {

@@ -513,30 +513,51 @@ function RoomBookcasesAndBooks({
 
         for (const book of buckets[localShelf]) {
           const dims = getBookDimensions(book);
-          const neededW =
-            book.displayMode === 'front'
-              ? dims.width + 0.1
-              : book.displayMode === 'stacked'
+          const getNeededWidth = (mode: typeof book.displayMode) =>
+            mode === 'front'
+              ? dims.width + 0.08
+              : mode === 'stacked'
               ? dims.height + 0.06
-              : dims.thickness + 0.024;
+              : dims.thickness + 0.022;
 
+          let effectiveMode = book.displayMode;
+          let neededW = getNeededWidth(effectiveMode);
           let targetShelf = localShelf;
           let clearX =
-            book.displayMode === 'stacked' && stackActive
+            effectiveMode === 'stacked' && stackActive
               ? stackX - stackWidth / 2
               : findClearX(targetShelf, cursors[targetShelf], neededW);
 
-          if (
-            clearX + neededW > spec.shelves[targetShelf].maxX &&
-            targetShelf < SHELVES_PER_BOOKCASE - 1
-          ) {
-            for (let next = targetShelf + 1; next < SHELVES_PER_BOOKCASE; next++) {
-              const candidateX = findClearX(next, cursors[next], neededW);
-              if (candidateX + neededW <= spec.shelves[next].maxX) {
-                targetShelf = next;
-                clearX = candidateX;
+          // Check all shelves (preferring downward, then upward) if book overflows this shelf's right edge
+          const tryFindShelf = (mode: typeof book.displayMode): { shelf: number; x: number } | null => {
+            const w = getNeededWidth(mode);
+            const searchOrder: number[] = [];
+            for (let s = localShelf; s < SHELVES_PER_BOOKCASE; s++) searchOrder.push(s);
+            for (let s = localShelf - 1; s >= 0; s--) searchOrder.push(s);
+            for (const s of searchOrder) {
+              const cx = findClearX(s, cursors[s], w);
+              if (cx + w <= spec.shelves[s].maxX) {
+                return { shelf: s, x: cx };
+              }
+            }
+            return null;
+          };
+
+          if (clearX + neededW > spec.shelves[targetShelf].maxX) {
+            const foundSameMode = tryFindShelf(effectiveMode);
+            if (foundSameMode) {
+              targetShelf = foundSameMode.shelf;
+              clearX = foundSameMode.x;
+              if (targetShelf !== localShelf) stackActive = false;
+            } else if (effectiveMode !== 'spine') {
+              // If front-facing or stacked book doesn't fit anywhere, gracefully stand it spine-out so it stays inside!
+              const foundSpine = tryFindShelf('spine');
+              if (foundSpine) {
+                effectiveMode = 'spine';
+                neededW = getNeededWidth('spine');
+                targetShelf = foundSpine.shelf;
+                clearX = foundSpine.x;
                 stackActive = false;
-                break;
               }
             }
           }
@@ -545,15 +566,16 @@ function RoomBookcasesAndBooks({
           const surfaceY = shelfSpec.y;
           const baseZ = shelfSpec.z;
 
-          if (book.displayMode === 'stacked') {
+          if (effectiveMode === 'stacked') {
             if (!stackActive || targetShelf !== localShelf) {
               stackActive = true;
               stackWidth = dims.height;
-              stackX = clearX + stackWidth / 2 + 0.02;
+              const rawX = clearX + stackWidth / 2 + 0.02;
+              stackX = Math.min(shelfSpec.maxX - stackWidth / 2 - 0.01, Math.max(shelfSpec.minX + stackWidth / 2 + 0.01, rawX));
               stackY = surfaceY;
             }
             const y = stackY + dims.thickness / 2;
-            const jitterY = ((book.order % 3) - 1) * 0.05;
+            const jitterY = ((book.order % 3) - 1) * 0.04;
             result.push({
               book,
               position: [bcWorldX + stackX, y, baseZ],
@@ -562,11 +584,15 @@ function RoomBookcasesAndBooks({
             });
             stackY += dims.thickness + 0.004;
             stackWidth = Math.max(stackWidth, dims.height);
-            cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.07);
+            cursors[targetShelf] = Math.max(cursors[targetShelf], stackX + stackWidth / 2 + 0.06);
           } else {
             stackActive = false;
-            if (book.displayMode === 'front') {
-              const x = clearX + dims.width / 2 + 0.03;
+            if (effectiveMode === 'front') {
+              const halfW = dims.width / 2;
+              const x = Math.min(
+                shelfSpec.maxX - halfW - 0.01,
+                Math.max(shelfSpec.minX + halfW + 0.01, clearX + halfW + 0.02)
+              );
               const y = surfaceY + dims.height / 2;
               result.push({
                 book,
@@ -574,9 +600,13 @@ function RoomBookcasesAndBooks({
                 rotation: [-0.07, -0.06, 0],
                 focusCenterX: bcWorldX,
               });
-              cursors[targetShelf] = x + dims.width / 2 + 0.07;
+              cursors[targetShelf] = x + halfW + 0.06;
             } else {
-              const x = clearX + dims.thickness / 2;
+              const halfT = dims.thickness / 2;
+              const x = Math.min(
+                shelfSpec.maxX - halfT - 0.01,
+                Math.max(shelfSpec.minX + halfT + 0.01, clearX + halfT)
+              );
               const y = surfaceY + dims.height / 2;
               result.push({
                 book,
@@ -584,7 +614,7 @@ function RoomBookcasesAndBooks({
                 rotation: [0, Math.PI / 2, 0],
                 focusCenterX: bcWorldX,
               });
-              cursors[targetShelf] = x + dims.thickness / 2 + 0.022;
+              cursors[targetShelf] = x + halfT + 0.02;
             }
           }
         }

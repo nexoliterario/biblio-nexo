@@ -641,7 +641,7 @@ export function BookInspectorPanel() {
               {(() => {
                 const currentBc = getBookcaseIndexFromShelf(book.shelfIndex);
                 const currentLocal = getLocalShelfIndex(book.shelfIndex);
-                const unlocks = computeBookcaseUnlocks(myBooks);
+                const unlocks = computeBookcaseUnlocks(myBooks, profile?.username);
                 return (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">

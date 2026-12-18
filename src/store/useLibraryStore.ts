@@ -21,6 +21,7 @@ import {
   computeAchievements,
   computeBookcaseUnlocks,
   DECOR_CATALOG,
+  getVisibleBookcaseModels,
   type AchievementStatus,
 } from '../utils/achievements';
 import { findDuplicateBook } from '../services/socialService';
@@ -106,6 +107,7 @@ interface LibraryState {
   selectBook: (id: string | null) => void;
   setActiveBookcaseIndex: (index: number) => void;
   setPrimaryBookcaseIndex: (index: number) => void;
+  toggleBookcaseVisibility: (bookcaseId: BookcaseModelId) => void;
   stepBookcase: (delta: -1 | 1) => void;
   moveBookOrder: (id: string, direction: 'left' | 'right') => void;
   moveBookToShelf: (id: string, shelfIndex: number) => void;
@@ -566,7 +568,7 @@ export const useLibraryStore = create<LibraryState>()(
           return existing.id;
         }
         const activeIdx = get().activeBookcaseIndex;
-        const unlocks = computeBookcaseUnlocks(get().books);
+        const unlocks = computeBookcaseUnlocks(get().books, get().profile?.username);
         const targetBookcase = unlocks[activeIdx]?.unlocked ? activeIdx : 0;
         const counts = [0, 1, 2, 3].map(
           (localIdx) =>
@@ -698,7 +700,14 @@ export const useLibraryStore = create<LibraryState>()(
       setPrimaryBookcaseIndex: (index) => {
         const clamped = Math.max(0, Math.min(BOOKCASE_MODELS.length - 1, index));
         const current = get().decor;
-        const nextDecor: DecorSettings = { ...current, primaryBookcaseIndex: clamped };
+        const targetModel = BOOKCASE_MODELS[clamped];
+        // Ensure the chosen primary bookcase is visible
+        const nextHidden = (current.hiddenBookcases || []).filter((id) => id !== targetModel?.id);
+        const nextDecor: DecorSettings = {
+          ...current,
+          primaryBookcaseIndex: clamped,
+          hiddenBookcases: nextHidden,
+        };
         set({ decor: nextDecor, activeBookcaseIndex: clamped });
         const profile = get().profile;
         if (profile) {
@@ -708,10 +717,55 @@ export const useLibraryStore = create<LibraryState>()(
         }
       },
 
+      toggleBookcaseVisibility: (bookcaseId) => {
+        const current = get().decor;
+        const hiddenSet = new Set<BookcaseModelId>(current.hiddenBookcases || []);
+        const isCurrentlyHidden = hiddenSet.has(bookcaseId);
+
+        if (isCurrentlyHidden) {
+          hiddenSet.delete(bookcaseId);
+        } else {
+          // Always keep at least 1 bookcase visible in the room
+          const visibleCount = BOOKCASE_MODELS.filter((m) => !hiddenSet.has(m.id)).length;
+          if (visibleCount <= 1) return;
+          hiddenSet.add(bookcaseId);
+        }
+
+        const nextHidden = Array.from(hiddenSet);
+        const visibleModels = getVisibleBookcaseModels(nextHidden);
+        let nextActive = get().activeBookcaseIndex;
+        let nextPrimary = current.primaryBookcaseIndex ?? 0;
+
+        if (!visibleModels.some((m) => m.index === nextActive)) {
+          nextActive = visibleModels[0].index;
+        }
+        if (!visibleModels.some((m) => m.index === nextPrimary)) {
+          nextPrimary = visibleModels[0].index;
+        }
+
+        const nextDecor: DecorSettings = {
+          ...current,
+          hiddenBookcases: nextHidden,
+          primaryBookcaseIndex: nextPrimary,
+        };
+        set({ decor: nextDecor, activeBookcaseIndex: nextActive });
+        const profile = get().profile;
+        if (profile) {
+          updateUserProfile(profile.id, { decor: nextDecor })
+            .then((p) => set({ profile: p }))
+            .catch(() => {});
+        }
+      },
+
       stepBookcase: (delta) => {
-        const total = BOOKCASE_MODELS.length;
-        const next = (get().activeBookcaseIndex + delta + total) % total;
-        set({ activeBookcaseIndex: next, selectedBookId: null });
+        const state = get();
+        const activeDecor = state.viewingProfile ? state.viewingProfile.decor : state.decor;
+        const visibleModels = getVisibleBookcaseModels(activeDecor?.hiddenBookcases);
+        if (visibleModels.length <= 1) return;
+        const pos = visibleModels.findIndex((m) => m.index === state.activeBookcaseIndex);
+        const safePos = pos === -1 ? 0 : pos;
+        const nextPos = (safePos + delta + visibleModels.length) % visibleModels.length;
+        set({ activeBookcaseIndex: visibleModels[nextPos].index, selectedBookId: null });
       },
 
       moveBookOrder: (id, direction) => {

@@ -189,36 +189,72 @@ export interface BookcaseUnlockStatus {
   unlocked: boolean;
 }
 
-export function computeBookcaseUnlocks(books: Book[]): BookcaseUnlockStatus[] {
-  const totalBooks = books.length;
-  const readCount = books.filter((b) => b.readingStatus === 'read').length;
+export const VIP_ALL_BOOKCASES_USERNAMES = new Set([
+  'fernando_cardozo',
+  'julieta_p_carrizo',
+]);
+
+export function isVipBookcaseUser(username?: string | null): boolean {
+  if (!username) return false;
+  return VIP_ALL_BOOKCASES_USERNAMES.has(username.trim().toLowerCase().replace(/^@/, ''));
+}
+
+/** Counts books scanned/uploaded by the user (excludes starter sample books and 1-click catalog copies without scanned photos) */
+export function countScannedUploadedBooks(books: Book[]): number {
+  return books.filter((b) => {
+    if (b.id.includes('sample-')) return false;
+    const hasCustomScanPhoto =
+      Boolean(b.spineDataUrl) ||
+      Boolean(b.backCoverDataUrl) ||
+      (b.coverDataUrl || '').startsWith('data:image/') ||
+      (b.coverDataUrl || '').includes('/book-covers/');
+    if (b.isNexoEdition && !hasCustomScanPhoto) return false;
+    return true;
+  }).length;
+}
+
+export function computeBookcaseUnlocks(
+  books: Book[],
+  username?: string | null
+): BookcaseUnlockStatus[] {
+  const vip = isVipBookcaseUser(username);
+  const scannedCount = countScannedUploadedBooks(books);
 
   return BOOKCASE_MODELS.map((model) => {
-    let progress = 1;
     let target = 1;
+    let progress = 1;
     if (model.id === 'floating-shelves') {
-      progress = Math.min(totalBooks, 4);
-      target = 4;
+      target = 2;
+      progress = vip ? target : Math.min(scannedCount, target);
     } else if (model.id === 'zigzag') {
-      progress = Math.min(readCount, 3);
-      target = 3;
+      target = 5;
+      progress = vip ? target : Math.min(scannedCount, target);
     } else if (model.id === 'led-cabinet') {
-      progress = Math.min(totalBooks, 8);
-      target = 8;
+      target = 10;
+      progress = vip ? target : Math.min(scannedCount, target);
     }
     return {
       ...model,
       progress,
       target,
-      unlocked: progress >= target,
+      unlocked: vip || progress >= target,
     };
   });
 }
 
-export function getUnlockedBookcaseSet(books: Book[]): Set<BookcaseModelId> {
+export function getUnlockedBookcaseSet(
+  books: Book[],
+  username?: string | null
+): Set<BookcaseModelId> {
   const set = new Set<BookcaseModelId>();
-  for (const bc of computeBookcaseUnlocks(books)) {
+  for (const bc of computeBookcaseUnlocks(books, username)) {
     if (bc.unlocked) set.add(bc.id);
   }
   return set;
+}
+
+export function getVisibleBookcaseModels(hidden?: BookcaseModelId[]) {
+  const hiddenSet = new Set(hidden || []);
+  const visible = BOOKCASE_MODELS.filter((m) => !hiddenSet.has(m.id));
+  return visible.length > 0 ? visible : [BOOKCASE_MODELS[0]];
 }

@@ -28,7 +28,11 @@ import { AchievementToast } from './components/AchievementToast';
 import { BiblioNexoLogo } from './components/BiblioNexoLogo';
 import { useLibraryStore } from './store/useLibraryStore';
 import { countSharedBooks } from './services/socialService';
-import { computeAchievements, computeBookcaseUnlocks } from './utils/achievements';
+import {
+  computeAchievements,
+  computeBookcaseUnlocks,
+  getVisibleBookcaseModels,
+} from './utils/achievements';
 
 export function App() {
   const books = useLibraryStore((s) => s.books);
@@ -43,6 +47,7 @@ export function App() {
   const nexoCatalogCount = useLibraryStore((s) => s.nexoCatalog.length);
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const stepBookcase = useLibraryStore((s) => s.stepBookcase);
+  const myDecor = useLibraryStore((s) => s.decor);
 
   const initCloudAuth = useLibraryStore((s) => s.initCloudAuth);
   const openPublicLibrary = useLibraryStore((s) => s.openPublicLibrary);
@@ -110,10 +115,19 @@ export function App() {
 
   const isVisitor = Boolean(viewingProfile);
   const displayedBooks = isVisitor ? viewingBooks : books;
+  const activeUsername = isVisitor ? viewingProfile?.username : profile?.username;
+  const activeDecor = isVisitor ? viewingProfile?.decor : myDecor;
   const readCount = displayedBooks.filter((b) => b.readingStatus === 'read').length;
 
   const achievements = useMemo(() => computeAchievements(books), [books]);
-  const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(displayedBooks), [displayedBooks]);
+  const bookcaseUnlocks = useMemo(
+    () => computeBookcaseUnlocks(displayedBooks, activeUsername),
+    [displayedBooks, activeUsername]
+  );
+  const visibleBookcases = useMemo(
+    () => getVisibleBookcaseModels(activeDecor?.hiddenBookcases),
+    [activeDecor?.hiddenBookcases]
+  );
   const activeBookcaseStatus = bookcaseUnlocks[activeBookcaseIndex];
   const unlockableBookcases = bookcaseUnlocks.filter((b) => b.index > 0);
   const totalUnlocked =
@@ -151,14 +165,14 @@ export function App() {
           </span>
         </div>
 
-        {/* Right: Account + Unified Dropdown Menu */}
-        <div className="flex items-center gap-2" ref={menuRef}>
+        {/* Right: Account + Community + Instagram + Unified Dropdown Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2" ref={menuRef}>
           <button
             onClick={() => {
               setMenuOpen(false);
               setAccountOpen(true);
             }}
-            className="nexo-icon-btn h-9 md:h-10 px-2.5 md:px-3 flex items-center gap-1.5 text-xs font-display font-bold"
+            className="nexo-icon-btn h-9 md:h-10 px-2 md:px-3 flex items-center gap-1.5 text-xs font-display font-bold"
             title="Tu cuenta y link compartible"
           >
             {profile?.avatarUrl ? (
@@ -170,94 +184,104 @@ export function App() {
             ) : (
               <User className="w-4 h-4 text-[#901D78]" />
             )}
-            <span className="max-w-[80px] md:max-w-[120px] truncate">
+            <span className="max-w-[70px] sm:max-w-[110px] truncate">
               {profile ? `@${profile.username}` : 'Entrar'}
             </span>
           </button>
 
+          {/* Community & Reviews Quick Icon Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setCommunityOpen(true);
+            }}
+            className="nexo-icon-btn w-9 h-9 md:w-10 md:h-10 flex items-center justify-center shrink-0"
+            title="Comunidad y Reseñas"
+            aria-label="Comunidad y Reseñas"
+          >
+            <Users className="w-4 h-4 text-[#901D78]" />
+          </button>
+
+          {/* Instagram Story 9:16 Quick Icon Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setStoryShareTarget({ mode: 'shelfie' });
+            }}
+            className="nexo-icon-btn w-9 h-9 md:w-10 md:h-10 flex items-center justify-center shrink-0"
+            title="Compartir Story 9:16 en Instagram"
+            aria-label="Compartir Story 9:16 en Instagram"
+          >
+            <Instagram className="w-4 h-4 text-[#901D78]" />
+          </button>
+
           {/* Unified Dropdown Menu Trigger */}
-          <div className="relative">
-            <button
-              onClick={() => setMenuOpen((v) => !v)}
-              className={`nexo-btn h-9 md:h-10 px-3 flex items-center gap-1.5 text-xs ${
-                menuOpen ? 'nexo-btn-yellow' : 'bg-[#0D0D0F] text-white shadow-[3px_3px_0_#901D78]'
-              }`}
-              aria-label="Abrir menú principal"
-              aria-expanded={menuOpen}
-            >
-              {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4 text-[#F5D000]" />}
-              <span className="font-display font-bold">Menú</span>
-            </button>
+          {!isVisitor && (
+            <div className="relative">
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                className={`nexo-btn h-9 md:h-10 px-2.5 md:px-3 flex items-center gap-1.5 text-xs ${
+                  menuOpen ? 'nexo-btn-yellow' : 'bg-[#0D0D0F] text-white shadow-[3px_3px_0_#901D78]'
+                }`}
+                aria-label="Abrir menú principal"
+                aria-expanded={menuOpen}
+              >
+                {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4 text-[#F5D000]" />}
+                <span className="font-display font-bold hidden sm:inline">Menú</span>
+              </button>
 
-            {menuOpen && (
-              <div className="absolute right-0 mt-2.5 w-64 rounded-[12px] bg-[#F4F1E8] border-2 border-[#0D0D0F] shadow-[6px_6px_0_#0D0D0F] overflow-hidden z-50">
-                <div className="px-3.5 py-2 bg-[#901D78] nexo-chevron-bg border-b-2 border-[#0D0D0F] flex items-center justify-between">
-                  <span className="font-mono-nexo text-[10px] font-bold uppercase tracking-widest text-[#F5D000]">
-                    NAVEGACIÓN BIBLIONEXO
-                  </span>
-                  <span className="font-mono-nexo text-[10px] text-white/90">
-                    {displayedBooks.length} libros
-                  </span>
+              {menuOpen && (
+                <div className="absolute right-0 mt-2.5 w-64 rounded-[12px] bg-[#F4F1E8] border-2 border-[#0D0D0F] shadow-[6px_6px_0_#0D0D0F] overflow-hidden z-50">
+                  <div className="px-3.5 py-2 bg-[#901D78] nexo-chevron-bg border-b-2 border-[#0D0D0F] flex items-center justify-between">
+                    <span className="font-mono-nexo text-[10px] font-bold uppercase tracking-widest text-[#F5D000]">
+                      MENÚ BIBLIONEXO
+                    </span>
+                    <span className="font-mono-nexo text-[10px] text-white/90">
+                      {displayedBooks.length} libros
+                    </span>
+                  </div>
+
+                  <div className="p-2 space-y-1">
+                    <button
+                      onClick={() => runMenuAction(() => setSettingsOpen(true, 'settings'))}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F5D000] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-[#901D78]" />
+                      Mi Habitación 3D
+                    </button>
+
+                    <button
+                      onClick={() => runMenuAction(() => setSettingsOpen(true, 'achievements'))}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Trophy className="w-4 h-4 text-[#901D78]" />
+                        Logros y Modelos
+                      </span>
+                      <span className="font-mono-nexo text-[10px] px-1.5 py-0.5 rounded bg-[#F5D000] border border-[#0D0D0F] text-[#0D0D0F]">
+                        {totalUnlocked}/{totalRewards}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => runMenuAction(() => setCatalogOpen(true))}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] hover:bg-[#EAE5D7] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Library className="w-4 h-4 text-[#901D78]" />
+                        Catálogo Nexo Editorial
+                      </span>
+                      <span className="font-mono-nexo text-[9px] px-1.5 py-0.5 rounded bg-[#0D0D0F] text-[#F5D000]">
+                        {nexoCatalogCount}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-
-                <div className="p-2 space-y-1">
-                  <button
-                    onClick={() => runMenuAction(() => setCommunityOpen(true))}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                  >
-                    <Users className="w-4 h-4 text-[#901D78]" />
-                    Comunidad y Reseñas
-                  </button>
-
-                  <button
-                    onClick={() => runMenuAction(() => setStoryShareTarget({ mode: 'shelfie' }))}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                  >
-                    <Instagram className="w-4 h-4 text-[#901D78]" />
-                    Compartir Story 9:16 (IG)
-                  </button>
-
-                  {!isVisitor && (
-                    <div className="pt-1 mt-1 border-t border-[#0D0D0F]/15 space-y-1">
-                      <button
-                        onClick={() => runMenuAction(() => setSettingsOpen(true, 'settings'))}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F5D000] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                      >
-                        <SlidersHorizontal className="w-4 h-4 text-[#901D78]" />
-                        Mi Habitación 3D
-                      </button>
-
-                      <button
-                        onClick={() => runMenuAction(() => setSettingsOpen(true, 'achievements'))}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Trophy className="w-4 h-4 text-[#901D78]" />
-                          Logros y Modelos
-                        </span>
-                        <span className="font-mono-nexo text-[10px] px-1.5 py-0.5 rounded bg-[#F5D000] border border-[#0D0D0F] text-[#0D0D0F]">
-                          {totalUnlocked}/{totalRewards}
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => runMenuAction(() => setCatalogOpen(true))}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-[8px] hover:bg-[#EAE5D7] text-left text-xs font-display font-bold text-[#5A5A66] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Library className="w-4 h-4" />
-                          Catálogo Nexo Editorial
-                        </span>
-                        <span className="font-mono-nexo text-[9px] px-1.5 py-0.5 rounded bg-[#0D0D0F] text-[#F5D000]">
-                          {nexoCatalogCount}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -289,8 +313,8 @@ export function App() {
       <main className="relative flex-1 w-full overflow-hidden">
         <BookshelfScene />
 
-        {/* Subtle Semi-Transparent Left / Right Bookcase Panning Arrows */}
-        {!selectedBookId && (
+        {/* Subtle Semi-Transparent Left / Right Bookcase Panning Arrows (only when >1 bookcase is visible) */}
+        {!selectedBookId && visibleBookcases.length > 1 && (
           <>
             <button
               type="button"
@@ -311,18 +335,18 @@ export function App() {
             >
               <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
             </button>
-
-            {/* Only show a discreet lock hint when previewing a locked bookcase */}
-            {!isVisitor && activeBookcaseStatus && !activeBookcaseStatus.unlocked && (
-              <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#0D0D0F]/80 border border-[#F5D000]/60 text-[#F5D000] font-mono-nexo text-[10px] flex items-center gap-1.5 shadow-md">
-                <Lock className="w-3 h-3 shrink-0" />
-                <span>
-                  Bloqueada · {activeBookcaseStatus.unlockDesc} ({activeBookcaseStatus.progress}/
-                  {activeBookcaseStatus.target})
-                </span>
-              </div>
-            )}
           </>
+        )}
+
+        {/* Only show a discreet lock hint when previewing a locked bookcase */}
+        {!selectedBookId && !isVisitor && activeBookcaseStatus && !activeBookcaseStatus.unlocked && (
+          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#0D0D0F]/80 border border-[#F5D000]/60 text-[#F5D000] font-mono-nexo text-[10px] flex items-center gap-1.5 shadow-md">
+            <Lock className="w-3 h-3 shrink-0" />
+            <span>
+              Bloqueada · {activeBookcaseStatus.unlockDesc} ({activeBookcaseStatus.progress}/
+              {activeBookcaseStatus.target})
+            </span>
+          </div>
         )}
 
         {isLoadingPublicView && (

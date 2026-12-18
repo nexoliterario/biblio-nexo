@@ -90,6 +90,7 @@ export interface DecorSettings {
   bookcaseWoodFinishes?: Partial<Record<BookcaseModelId, WoodFinishId>>;
   wallpaperId?: WallpaperId;
   primaryBookcaseIndex?: number;
+  hiddenBookcases?: BookcaseModelId[];
 }
 
 export interface WoodFinishMeta {
@@ -324,8 +325,8 @@ export const BOOKCASE_MODELS: BookcaseModelMeta[] = [
     mounted: 'wall',
     mountedLabel: 'Amurada a la pared',
     description: 'Repisas minimalistas flotantes con diseño escalonado.',
-    unlockTitle: 'Lector en marcha',
-    unlockDesc: 'Reuní 4 o más libros en tu biblioteca',
+    unlockTitle: 'Primeros escaneos',
+    unlockDesc: 'Escaneá y subí 2 libros físicos',
   },
   {
     id: 'zigzag',
@@ -336,8 +337,8 @@ export const BOOKCASE_MODELS: BookcaseModelMeta[] = [
     mounted: 'floor',
     mountedLabel: 'Apoyada en el piso',
     description: 'Estantería geométrica asimétrica con cubos abiertos y patas bajas.',
-    unlockTitle: 'Lector constante',
-    unlockDesc: 'Marcá 3 libros como Leídos',
+    unlockTitle: 'Colección en marcha',
+    unlockDesc: 'Escaneá y subí 5 libros físicos',
   },
   {
     id: 'led-cabinet',
@@ -348,8 +349,8 @@ export const BOOKCASE_MODELS: BookcaseModelMeta[] = [
     mounted: 'wall',
     mountedLabel: 'Amurada a la pared',
     description: 'Mueble suspendido con cajonera inferior e iluminación LED cálida.',
-    unlockTitle: 'Coleccionista Nexo',
-    unlockDesc: 'Reuní 8 o más libros en tu biblioteca',
+    unlockTitle: 'Gran biblioteca',
+    unlockDesc: 'Escaneá y subí 10 libros físicos',
   },
 ];
 

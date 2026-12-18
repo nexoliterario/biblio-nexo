@@ -19,6 +19,7 @@ export function NexoCatalogModal() {
   const isOpen = useLibraryStore((s) => s.isCatalogOpen);
   const setOpen = useLibraryStore((s) => s.setCatalogOpen);
   const books = useLibraryStore((s) => s.books);
+  const profile = useLibraryStore((s) => s.profile);
   const nexoCatalog = useLibraryStore((s) => s.nexoCatalog);
   const catalogSource = useLibraryStore((s) => s.catalogSource);
   const isSyncingCatalog = useLibraryStore((s) => s.isSyncingCatalog);
@@ -51,7 +52,7 @@ export function NexoCatalogModal() {
   }, [nexoCatalog, query, activeCategory]);
 
   const handleAddFeatured = () => {
-    const unlocks = computeBookcaseUnlocks(books);
+    const unlocks = computeBookcaseUnlocks(books, profile?.username);
     const targetBc = unlocks[activeBookcaseIndex]?.unlocked ? activeBookcaseIndex : 0;
     const featured = nexoCatalog
       .filter((b) => !findDuplicateBook(books, { nexoId: b.id, title: b.title, author: b.author }))

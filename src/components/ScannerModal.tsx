@@ -77,6 +77,7 @@ export function ScannerModal() {
   const isOpen = useLibraryStore((s) => s.isScannerOpen);
   const spineEditBookId = useLibraryStore((s) => s.spineEditBookId);
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
+  const profile = useLibraryStore((s) => s.profile);
   const books = useLibraryStore((s) => s.books);
   const setOpen = useLibraryStore((s) => s.setScannerOpen);
   const addBook = useLibraryStore((s) => s.addBook);
@@ -597,7 +598,7 @@ export function ScannerModal() {
       return;
     }
 
-    const unlocks = computeBookcaseUnlocks(books);
+    const unlocks = computeBookcaseUnlocks(books, profile?.username);
     const targetBookcase = unlocks[activeBookcaseIndex]?.unlocked ? activeBookcaseIndex : 0;
 
     addBook({

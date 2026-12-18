@@ -46,7 +46,7 @@ import {
   ReadingCat,
   StarLamp,
 } from './DecorProps';
-import { DECOR_CATALOG } from '../../utils/achievements';
+import { DECOR_CATALOG, getVisibleBookcaseModels } from '../../utils/achievements';
 
 interface CameraLayout {
   cameraPos: [number, number, number];
@@ -66,18 +66,18 @@ const MOBILE_PORTRAIT_LAYOUT: CameraLayout = {
 function CameraOrbitControls({
   layout,
   isPortrait,
-  activeBookcaseIndex,
+  activeTargetX,
 }: {
   layout: CameraLayout;
   isPortrait: boolean;
-  activeBookcaseIndex: number;
+  activeTargetX: number;
 }) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<ThreeOrbitControls | null>(null);
-  const currentCenterXRef = useRef(activeBookcaseIndex * BOOKCASE_SPACING);
+  const currentCenterXRef = useRef(activeTargetX);
 
   useEffect(() => {
-    const startX = activeBookcaseIndex * BOOKCASE_SPACING;
+    const startX = activeTargetX;
     currentCenterXRef.current = startX;
     camera.position.set(startX + layout.cameraPos[0], layout.cameraPos[1], layout.cameraPos[2]);
     camera.updateProjectionMatrix();
@@ -106,7 +106,7 @@ function CameraOrbitControls({
     const controls = controlsRef.current;
     if (!controls) return;
 
-    const desiredX = activeBookcaseIndex * BOOKCASE_SPACING;
+    const desiredX = activeTargetX;
     const prevX = currentCenterXRef.current;
     if (Math.abs(desiredX - prevX) > 0.001) {
       const nextX = THREE.MathUtils.lerp(prevX, desiredX, Math.min(1, delta * 6.5));
@@ -125,19 +125,18 @@ function CameraOrbitControls({
 /** Smoothly tracking studio + warm gallery lights so EVERY bookcase is brightly & evenly lit in Day, Sunset, and Night */
 function RoomLightingRig({
   theme,
-  activeBookcaseIndex,
+  activeTargetX,
 }: {
   theme: ShelfTheme;
-  activeBookcaseIndex: number;
+  activeTargetX: number;
 }) {
   const rigRef = useRef<THREE.Group>(null);
-  const targetX = activeBookcaseIndex * BOOKCASE_SPACING;
 
   useFrame((_, delta) => {
     if (!rigRef.current) return;
     rigRef.current.position.x = THREE.MathUtils.lerp(
       rigRef.current.position.x,
-      targetX,
+      activeTargetX,
       Math.min(1, delta * 6.5)
     );
   });
@@ -145,7 +144,7 @@ function RoomLightingRig({
   return (
     <>
       <ambientLight intensity={theme.ambientIntensity} color={theme.ambientColor} />
-      <group ref={rigRef} position={[targetX, 0, 0]}>
+      <group ref={rigRef} position={[activeTargetX, 0, 0]}>
         {/* Main directional light (sunlight in Day/Sunset, soft moonlight in Night) */}
         <directionalLight
           position={theme.dirLightPos}
@@ -301,7 +300,22 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
     };
   }, [woodTextures]);
 
-  // Compute exact world positions for all active movable 3D decorations across all bookcases
+  // Only show visible bookcases, arranged contiguously with zero empty gaps
+  const visibleModels = useMemo(
+    () => getVisibleBookcaseModels(decor.hiddenBookcases),
+    [decor.hiddenBookcases]
+  );
+
+  // Map each visible bookcase's canonical index -> its contiguous world X coordinate
+  const visibleXByIndex = useMemo(() => {
+    const map = new Map<number, number>();
+    visibleModels.forEach((m, slotIdx) => {
+      map.set(m.index, slotIdx * BOOKCASE_SPACING);
+    });
+    return map;
+  }, [visibleModels]);
+
+  // Compute exact world positions for all active movable 3D decorations on VISIBLE bookcases
   const decorWorldPositions = useMemo(() => {
     const map = new Map<
       MovableDecorId,
@@ -312,13 +326,15 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
       if (!decor[id]) continue;
       const pl = decor.placements?.[id] || DECOR_CATALOG[id].defaultPlacement;
       const bcIdx = getBookcaseIndexFromShelf(pl.shelfIndex);
+      const bcWorldX = visibleXByIndex.get(bcIdx);
+      if (bcWorldX === undefined) continue; // Hidden bookcase -> hide its decor cleanly
       const localShelf = getLocalShelfIndex(pl.shelfIndex);
       const modelId = BOOKCASE_MODELS[bcIdx].id;
       const shelfSpec = BOOKCASE_SPECS[modelId].shelves[localShelf];
       const usableHalf = (shelfSpec.maxX - shelfSpec.minX) / 2 - 0.14;
       const centerX = (shelfSpec.minX + shelfSpec.maxX) / 2;
       const localX = centerX + Math.max(-1, Math.min(1, pl.posX)) * Math.max(0.15, usableHalf);
-      const worldX = bcIdx * BOOKCASE_SPACING + localX;
+      const worldX = bcWorldX + localX;
       map.set(id, {
         position: [worldX, shelfSpec.y, shelfSpec.z + 0.08],
         bookcaseIndex: bcIdx,
@@ -327,9 +343,9 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
       });
     }
     return map;
-  }, [decor]);
+  }, [decor, visibleXByIndex]);
 
-  // Compute exact 3D placement for every book, grouped per bookcase & shelf with 1D ornament collision avoidance
+  // Compute exact 3D placement for every book on VISIBLE bookcases
   const bookPlacements = useMemo(() => {
     const result: Array<{
       book: (typeof books)[number];
@@ -338,10 +354,11 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
       focusCenterX: number;
     }> = [];
 
-    for (let bcIdx = 0; bcIdx < BOOKCASE_MODELS.length; bcIdx++) {
-      const modelId = BOOKCASE_MODELS[bcIdx].id;
+    for (const model of visibleModels) {
+      const bcIdx = model.index;
+      const modelId = model.id;
       const spec = BOOKCASE_SPECS[modelId];
-      const bcWorldX = bcIdx * BOOKCASE_SPACING;
+      const bcWorldX = visibleXByIndex.get(bcIdx) ?? 0;
 
       // Collect ornament obstacles belonging to this bookcase
       const decorObstacles: Array<Array<{ left: number; right: number }>> = Array.from(
@@ -475,13 +492,13 @@ function RoomBookcasesAndBooks({ isPortrait }: { isPortrait: boolean }) {
     }
 
     return result;
-  }, [books, decorWorldPositions]);
+  }, [books, decorWorldPositions, visibleModels, visibleXByIndex]);
 
   return (
     <group>
-      {/* All 4 Bookcase Models positioned side-by-side along the room wall, each with its own wood color */}
-      {BOOKCASE_MODELS.map((model) => {
-        const x = model.index * BOOKCASE_SPACING;
+      {/* Visible Bookcase Models positioned side-by-side along the room wall, each with its own wood color */}
+      {visibleModels.map((model, slotIdx) => {
+        const x = slotIdx * BOOKCASE_SPACING;
         const spec = BOOKCASE_SPECS[model.id];
         const finishId: WoodFinishId =
           decor.bookcaseWoodFinishes?.[model.id] || decor.woodFinish || 'dark-wood';
@@ -589,11 +606,23 @@ export function BookshelfScene() {
   const layout = isPortrait ? MOBILE_PORTRAIT_LAYOUT : DESKTOP_LAYOUT;
   const viewingProfile = useLibraryStore((s) => s.viewingProfile);
   const myThemeId = useLibraryStore((s) => s.themeId);
+  const myDecor = useLibraryStore((s) => s.decor);
   const themeId = viewingProfile ? viewingProfile.themeId : myThemeId;
+  const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
   const selectBook = useLibraryStore((s) => s.selectBook);
   const theme = SHELF_THEMES[themeId] || SHELF_THEMES['nexo-editorial'];
+
+  const visibleModels = useMemo(
+    () => getVisibleBookcaseModels(decor?.hiddenBookcases),
+    [decor?.hiddenBookcases]
+  );
+  const activeSlotIdx = Math.max(
+    0,
+    visibleModels.findIndex((m) => m.index === activeBookcaseIndex)
+  );
+  const activeTargetX = activeSlotIdx * BOOKCASE_SPACING;
 
   return (
     <div className="w-full h-full relative">
@@ -613,13 +642,13 @@ export function BookshelfScene() {
         <color attach="background" args={[theme.bgColor]} />
         <fog attach="fog" args={[theme.bgColor, 11, 22]} />
 
-        <RoomLightingRig theme={theme} activeBookcaseIndex={activeBookcaseIndex} />
+        <RoomLightingRig theme={theme} activeTargetX={activeTargetX} />
         <RoomEnvironment theme={theme} />
         <RoomBookcasesAndBooks isPortrait={isPortrait} />
         <CameraOrbitControls
           layout={layout}
           isPortrait={isPortrait}
-          activeBookcaseIndex={activeBookcaseIndex}
+          activeTargetX={activeTargetX}
         />
       </Canvas>
     </div>

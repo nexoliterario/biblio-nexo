@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
+  Eye,
+  EyeOff,
   Lock,
   Palette,
   RotateCcw,
@@ -42,6 +44,7 @@ export function SettingsDrawer() {
   const setOpen = useLibraryStore((s) => s.setSettingsOpen);
   const setTab = useLibraryStore((s) => s.setSettingsTab);
   const books = useLibraryStore((s) => s.books);
+  const profile = useLibraryStore((s) => s.profile);
   const themeId = useLibraryStore((s) => s.themeId);
   const setThemeId = useLibraryStore((s) => s.setThemeId);
   const decor = useLibraryStore((s) => s.decor);
@@ -50,6 +53,7 @@ export function SettingsDrawer() {
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const setActiveBookcaseIndex = useLibraryStore((s) => s.setActiveBookcaseIndex);
   const setPrimaryBookcaseIndex = useLibraryStore((s) => s.setPrimaryBookcaseIndex);
+  const toggleBookcaseVisibility = useLibraryStore((s) => s.toggleBookcaseVisibility);
   const moveAllBooksToPrimaryBookcase = useLibraryStore((s) => s.moveAllBooksToPrimaryBookcase);
   const moveAllDecorToPrimaryBookcase = useLibraryStore((s) => s.moveAllDecorToPrimaryBookcase);
   const toggleDecor = useLibraryStore((s) => s.toggleDecor);
@@ -60,8 +64,16 @@ export function SettingsDrawer() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   const achievements = useMemo(() => computeAchievements(books), [books]);
-  const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(books), [books]);
+  const bookcaseUnlocks = useMemo(
+    () => computeBookcaseUnlocks(books, profile?.username),
+    [books, profile?.username]
+  );
   const unlockedSet = useMemo(() => getUnlockedDecorSet(books), [books]);
+  const hiddenSet = useMemo(
+    () => new Set(decor.hiddenBookcases || []),
+    [decor.hiddenBookcases]
+  );
+  const visibleCount = BOOKCASE_MODELS.filter((m) => !hiddenSet.has(m.id)).length;
 
   const unlockableBookcases = bookcaseUnlocks.filter((b) => b.index > 0);
   const totalUnlocked =
@@ -599,48 +611,83 @@ export function SettingsDrawer() {
               </div>
             </div>
 
-            {/* 4. Quick Jump & Primary Bookcase Selector */}
+            {/* 4. Quick Jump, Visibility Toggle & Primary Bookcase Selector */}
             <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
               <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
-                Bibliotecas y vista principal
+                Bibliotecas en tu habitación
               </h3>
               <p className="text-[11px] text-[#5A5A66]">
-                Elegí con ⭐ cuál biblioteca se abre primero cuando vos o tus amigos visitan tu perfil.
+                Elegí cuáles mostrar con el ojo y marcá con ⭐ tu biblioteca principal.
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {bookcaseUnlocks.map((bc) => {
-                  const active = activeBookcaseIndex === bc.index;
-                  const isPrimary = primaryBookcaseIndex === bc.index;
+                  const isHidden = hiddenSet.has(bc.id);
+                  const active = activeBookcaseIndex === bc.index && !isHidden;
+                  const isPrimary = primaryBookcaseIndex === bc.index && !isHidden;
+                  const canHide = isHidden || visibleCount > 1;
+
                   return (
                     <div
                       key={bc.id}
                       className={`rounded-[10px] border-2 border-[#0D0D0F] p-2 transition flex flex-col justify-between gap-1.5 ${
-                        active
+                        isHidden
+                          ? 'bg-[#EAE5D7]/60 text-[#5A5A66] opacity-75'
+                          : active
                           ? 'bg-[#0D0D0F] text-[#F5D000] shadow-[3px_3px_0_#901D78]'
                           : 'bg-white text-[#1C1C22]'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => setActiveBookcaseIndex(bc.index)}
-                        className="text-left cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-display font-bold truncate">
-                            {bc.emoji} {bc.shortName}
+                      <div className="flex items-start justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isHidden) toggleBookcaseVisibility(bc.id);
+                            setActiveBookcaseIndex(bc.index);
+                          }}
+                          className="text-left min-w-0 flex-1 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs font-display font-bold truncate">
+                              {bc.emoji} {bc.shortName}
+                            </span>
+                            {!bc.unlocked && <Lock className="w-3 h-3 shrink-0 opacity-70" />}
+                          </div>
+                          <span
+                            className={`block font-mono-nexo text-[9px] mt-0.5 ${
+                              active ? 'text-white/75' : 'text-[#5A5A66]'
+                            }`}
+                          >
+                            {isHidden ? 'Oculta' : bc.mountedLabel}
                           </span>
-                          {!bc.unlocked && <Lock className="w-3 h-3 shrink-0 opacity-70" />}
-                        </div>
-                        <span
-                          className={`block font-mono-nexo text-[9px] mt-0.5 ${
-                            active ? 'text-white/75' : 'text-[#5A5A66]'
+                        </button>
+
+                        {/* Visibility Toggle (Show / Hide bookcase in room) */}
+                        <button
+                          type="button"
+                          disabled={!canHide}
+                          onClick={() => toggleBookcaseVisibility(bc.id)}
+                          title={
+                            isHidden
+                              ? 'Mostrar en mi habitación'
+                              : canHide
+                              ? 'Ocultar de mi habitación'
+                              : 'Siempre debe quedar al menos 1 biblioteca visible'
+                          }
+                          className={`p-1 rounded-[5px] border transition shrink-0 ${
+                            !canHide
+                              ? 'opacity-30 cursor-not-allowed border-transparent'
+                              : isHidden
+                              ? 'bg-white text-[#5A5A66] border-[#0D0D0F]/30 hover:bg-[#F5D000] hover:text-[#0D0D0F] cursor-pointer'
+                              : active
+                              ? 'bg-white/10 text-white border-white/25 hover:bg-white/20 cursor-pointer'
+                              : 'bg-[#F4F1E8] text-[#1C1C22] border-[#0D0D0F]/25 hover:bg-[#EAE5D7] cursor-pointer'
                           }`}
                         >
-                          {bc.mountedLabel}
-                        </span>
-                      </button>
+                          {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        </button>
+                      </div>
 
-                      {bc.unlocked && (
+                      {bc.unlocked && !isHidden && (
                         <button
                           type="button"
                           onClick={() => setPrimaryBookcaseIndex(bc.index)}

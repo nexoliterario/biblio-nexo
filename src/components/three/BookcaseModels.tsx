@@ -59,14 +59,15 @@ export const BOOKCASE_SPECS: Record<BookcaseModelId, BookcaseGeometrySpec> = {
   },
   'led-cabinet': {
     id: 'led-cabinet',
-    // Wall-mounted suspended cabinet! Bottom is at y = -1.30, leaving 0.58 clear gap above floor (-1.88)
+    // Wall-mounted suspended cabinet! Bottom at y = -1.42 (0.46 floating gap above floor -1.88)
+    // 1.02 spacing between shelves -> ~0.92 clear headroom under every LED strip (tallest books are 0.85)
     shelves: [
-      { y: 1.88, minX: -1.0, maxX: 1.0, z: -0.04 },
-      { y: 1.02, minX: -1.0, maxX: 1.0, z: -0.04 },
-      { y: 0.16, minX: -1.0, maxX: 1.0, z: -0.04 },
-      { y: -0.68, minX: -1.0, maxX: 1.0, z: -0.04 },
+      { y: 2.14, minX: -1.0, maxX: 1.0, z: -0.04 },
+      { y: 1.12, minX: -1.0, maxX: 1.0, z: -0.04 },
+      { y: 0.1, minX: -1.0, maxX: 1.0, z: -0.04 },
+      { y: -0.92, minX: -1.0, maxX: 1.0, z: -0.04 },
     ],
-    fairyLightsY: 2.66,
+    fairyLightsY: 3.1,
     fairyLightsSpan: 2.04,
   },
 };
@@ -338,15 +339,15 @@ export function LedCabinetMesh({
   const sideT = 0.11;
   const depth = 0.72;
   const centerZ = WALL_Z + depth / 2 + 0.02;
-  // Cabinet spans y = -1.30 (floating 0.58 above floor!) to y = +2.82
-  const cabinetBottom = -1.3;
-  const cabinetTop = 2.82;
+  // Cabinet spans y = -1.42 (floating 0.46 above floor!) to y = +3.24 with generous 1.02 shelf spacing
+  const cabinetBottom = -1.42;
+  const cabinetTop = 3.24;
   const cabinetH = cabinetTop - cabinetBottom;
   const cabinetCenterY = (cabinetBottom + cabinetTop) / 2;
 
-  const shelfYs = [1.88, 1.02, 0.16, -0.68];
-  // Roof plank bottom face is at 2.71 -> place first LED strip cleanly underneath at 2.695!
-  const ledStripYs = [2.695, 1.795, 0.935, 0.075];
+  const shelfYs = [2.14, 1.12, 0.1, -0.92];
+  // Roof plank bottom face is at 3.13 -> LED strips sit flush under roof & each upper shelf
+  const ledStripYs = [3.115, 2.045, 1.025, 0.005];
   const ledIntensity = isNight ? 2.6 : 1.7;
 
   return (
@@ -374,23 +375,23 @@ export function LedCabinetMesh({
       </mesh>
 
       {/* Bottom Floating Plinth Plank */}
-      <mesh position={[0, cabinetBottom + 0.045, centerZ]} castShadow receiveShadow>
-        <boxGeometry args={[innerW + sideT * 2, 0.09, depth]} />
+      <mesh position={[0, cabinetBottom + 0.04, centerZ]} castShadow receiveShadow>
+        <boxGeometry args={[innerW + sideT * 2, 0.08, depth]} />
         <meshStandardMaterial map={woodTexture} roughness={woodRoughness} />
       </mesh>
 
-      {/* Lower Closed Double-Door Drawer Cabinet (y = -1.26..-0.72) */}
-      <mesh position={[-innerW / 4 - 0.008, -0.99, centerZ + 0.02]} castShadow receiveShadow>
-        <boxGeometry args={[innerW / 2 - 0.022, 0.52, depth - 0.04]} />
+      {/* Lower Closed Double-Door Drawer Cabinet (y = -1.38..-0.96) */}
+      <mesh position={[-innerW / 4 - 0.008, -1.17, centerZ + 0.02]} castShadow receiveShadow>
+        <boxGeometry args={[innerW / 2 - 0.022, 0.42, depth - 0.04]} />
         <meshStandardMaterial map={woodTexture} roughness={woodRoughness + 0.05} />
       </mesh>
-      <mesh position={[innerW / 4 + 0.008, -0.99, centerZ + 0.02]} castShadow receiveShadow>
-        <boxGeometry args={[innerW / 2 - 0.022, 0.52, depth - 0.04]} />
+      <mesh position={[innerW / 4 + 0.008, -1.17, centerZ + 0.02]} castShadow receiveShadow>
+        <boxGeometry args={[innerW / 2 - 0.022, 0.42, depth - 0.04]} />
         <meshStandardMaterial map={woodTexture} roughness={woodRoughness + 0.05} />
       </mesh>
       {/* Subtle dark shadow reveal seam between the two doors */}
-      <mesh position={[0, -0.99, centerZ + depth / 2 + 0.002]}>
-        <boxGeometry args={[0.016, 0.52, 0.01]} />
+      <mesh position={[0, -1.17, centerZ + depth / 2 + 0.002]}>
+        <boxGeometry args={[0.016, 0.42, 0.01]} />
         <meshStandardMaterial color="#14110f" roughness={0.95} />
       </mesh>
 
@@ -417,21 +418,21 @@ export function LedCabinetMesh({
 
       {/* Warm interior LED wash lights covering all 4 shelves including the 1st top shelf */}
       <pointLight
-        position={[0, 2.48, centerZ + 0.18]}
+        position={[0, 2.75, centerZ + 0.18]}
         intensity={isNight ? 1.35 : 0.7}
         color="#ffd794"
         distance={4.2}
         decay={1.8}
       />
       <pointLight
-        position={[0, 1.35, centerZ + 0.22]}
+        position={[0, 1.5, centerZ + 0.22]}
         intensity={isNight ? 1.45 : 0.72}
         color="#ffd794"
         distance={5.0}
         decay={1.8}
       />
       <pointLight
-        position={[0, -0.15, centerZ + 0.22]}
+        position={[0, -0.35, centerZ + 0.22]}
         intensity={isNight ? 1.2 : 0.55}
         color="#ffd794"
         distance={4.8}

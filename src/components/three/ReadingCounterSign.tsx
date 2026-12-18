@@ -4,45 +4,45 @@ import * as THREE from 'three';
 
 function createOakPlaqueTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 420;
+  canvas.width = 640;
+  canvas.height = 440;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm natural light oak wood (matching the laser-cut reference plaque)
+  // Warm natural light oak wood
   const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  bg.addColorStop(0, '#e2c7a4');
-  bg.addColorStop(0.5, '#d6b68d');
-  bg.addColorStop(1, '#caa57a');
+  bg.addColorStop(0, '#e3c8a5');
+  bg.addColorStop(0.5, '#d7b78e');
+  bg.addColorStop(1, '#cba67b');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Subtle horizontal oak wood grain
-  for (let i = 0; i < 85; i++) {
-    const y = (i / 85) * canvas.height;
+  // Fine horizontal oak wood grain
+  for (let i = 0; i < 90; i++) {
+    const y = (i / 90) * canvas.height;
     ctx.strokeStyle = i % 2 === 0 ? 'rgba(110, 72, 38, 0.14)' : 'rgba(255, 240, 215, 0.11)';
     ctx.lineWidth = 1 + (i % 3);
     ctx.beginPath();
     ctx.moveTo(0, y);
     for (let x = 0; x <= canvas.width; x += 48) {
-      ctx.lineTo(x, y + Math.sin(x * 0.018 + i * 0.5) * 2.2);
+      ctx.lineTo(x, y + Math.sin(x * 0.016 + i * 0.5) * 2.2);
     }
     ctx.stroke();
   }
 
   // Thin dark laser-engraved inner outline
-  ctx.strokeStyle = 'rgba(72, 42, 22, 0.32)';
-  ctx.lineWidth = 3.5;
-  ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
+  ctx.strokeStyle = 'rgba(72, 42, 22, 0.34)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
 
-  // Engraved crescent moon & tiny sparkles (matching the reference photo)
+  // Crescent moon & sparkles engraved cleanly (matching reference photo)
   ctx.save();
   ctx.fillStyle = '#472815';
   ctx.beginPath();
-  ctx.arc(82, 118, 16, 0, Math.PI * 2);
+  ctx.arc(118, 122, 16, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#d7b890';
   ctx.beginPath();
-  ctx.arc(89, 113, 13.5, 0, Math.PI * 2);
+  ctx.arc(125, 117, 13.5, 0, Math.PI * 2);
   ctx.fill();
 
   const drawSparkle = (sx: number, sy: number, r: number) => {
@@ -55,19 +55,19 @@ function createOakPlaqueTexture(): THREE.CanvasTexture {
     ctx.quadraticCurveTo(sx, sy, sx, sy - r);
     ctx.fill();
   };
-  drawSparkle(114, 122, 7);
-  drawSparkle(420, 62, 8);
-  drawSparkle(448, 86, 5.5);
+  drawSparkle(150, 126, 7);
+  drawSparkle(510, 62, 8);
+  drawSparkle(538, 86, 5.5);
   ctx.restore();
 
   // Engraved Spanish heading: "Libros leídos / este año"
   ctx.fillStyle = '#3b2010';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.font = 'italic 700 50px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText('Libros leídos', canvas.width / 2, 70);
   ctx.font = 'italic 700 46px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('Libros leídos', canvas.width / 2 - 4, 68);
-  ctx.font = 'italic 700 44px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('este año', canvas.width / 2 + 18, 118);
+  ctx.fillText('este año', canvas.width / 2 + 16, 122);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -81,7 +81,6 @@ function createDigitTileTexture(digit: string): THREE.CanvasTexture {
   canvas.height = 240;
   const ctx = canvas.getContext('2d')!;
 
-  // Rich walnut dark wood tile
   const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
   bg.addColorStop(0, '#623a22');
   bg.addColorStop(0.5, '#522f1a');
@@ -122,13 +121,54 @@ function createDigitTileTexture(digit: string): THREE.CanvasTexture {
   return tex;
 }
 
+function createWoodenStepperButtonTexture(symbol: '+' | '−', hovered: boolean): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  // Natural carved dark-walnut wood button blending organically with the plaque
+  const bg = ctx.createLinearGradient(0, 0, 0, 128);
+  bg.addColorStop(0, hovered ? '#6d4126' : '#58341e');
+  bg.addColorStop(1, hovered ? '#532f1a' : '#442614');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Subtle wood grain lines
+  for (let i = 0; i < 18; i++) {
+    const x = (i / 18) * 128;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(20, 10, 4, 0.14)' : 'rgba(255, 225, 190, 0.06)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + Math.sin(i) * 2, 128);
+    ctx.stroke();
+  }
+
+  // Soft recessed engraved bevel
+  ctx.strokeStyle = hovered ? 'rgba(245, 208, 0, 0.85)' : 'rgba(246, 238, 220, 0.28)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 8, 112, 112);
+
+  // Warm cream serif-like engraved +/- glyph
+  ctx.fillStyle = hovered ? '#fff9e6' : '#f2e6cf';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 76px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(symbol, 64, 66);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function createNameBannerTexture(label: string, hideText: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  canvas.width = 560;
   canvas.height = 112;
   const ctx = canvas.getContext('2d')!;
 
-  // Dark walnut lower plaque
   const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
   bg.addColorStop(0, '#5a341e');
   bg.addColorStop(1, '#3f2313');
@@ -145,9 +185,9 @@ function createNameBannerTexture(label: string, hideText: boolean): THREE.Canvas
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    let fontSize = 42;
+    let fontSize = 44;
     ctx.font = `italic 600 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
-    while (ctx.measureText(safeText).width > 450 && fontSize > 22) {
+    while (ctx.measureText(safeText).width > 500 && fontSize > 22) {
       fontSize -= 2;
       ctx.font = `italic 600 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
     }
@@ -160,7 +200,15 @@ function createNameBannerTexture(label: string, hideText: boolean): THREE.Canvas
   return tex;
 }
 
-function DigitHangingTile({ digit, x }: { digit: string; x: number }) {
+function DigitHangingTile({
+  digit,
+  x,
+  onClick,
+}: {
+  digit: string;
+  x: number;
+  onClick?: () => void;
+}) {
   const tileRef = useRef<THREE.Group>(null);
   const prevDigitRef = useRef(digit);
   const swingVelocityRef = useRef(0);
@@ -202,9 +250,17 @@ function DigitHangingTile({ digit, x }: { digit: string; x: number }) {
         <cylinderGeometry args={[0.0055, 0.0055, 0.028, 8]} />
         <meshStandardMaterial color="#2a221d" metalness={0.7} roughness={0.35} />
       </mesh>
-      {/* Hanging wooden digit tile */}
       <group ref={tileRef}>
-        <mesh position={[0, -0.105, 0.006]} castShadow receiveShadow>
+        <mesh
+          position={[0, -0.105, 0.006]}
+          castShadow
+          receiveShadow
+          onClick={(e) => {
+            if (!onClick) return;
+            e.stopPropagation();
+            onClick();
+          }}
+        >
           <boxGeometry args={[0.145, 0.215, 0.016]} />
           <meshStandardMaterial attach="material-0" color="#472816" roughness={0.7} />
           <meshStandardMaterial attach="material-1" color="#472816" roughness={0.7} />
@@ -223,52 +279,143 @@ function DigitHangingTile({ digit, x }: { digit: string; x: number }) {
   );
 }
 
-/** Flat laser-cut dark-wood decorative side filigree silhouette (faithful to the reference photo — not a literal 3D lamp) */
-function LaserCutWoodSideMotif({ x }: { x: number }) {
-  const darkWood = '#4a2b18';
-  const warmBacking = '#d8bc97';
-  const depth = 0.014;
+/** Physical 3D wooden - / + button carved directly into the plaque (only interactive when focused) */
+function CarvedWoodenStepperButton({
+  symbol,
+  position,
+  disabled,
+  onPress,
+}: {
+  symbol: '+' | '−';
+  position: [number, number, number];
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const texture = useMemo(
+    () => createWoodenStepperButtonTexture(symbol, hovered && !disabled),
+    [symbol, hovered, disabled]
+  );
+
+  useEffect(() => {
+    return () => {
+      texture.dispose();
+    };
+  }, [texture]);
 
   return (
-    <group position={[x, 0.02, 0.004]}>
-      {/* Flat wooden silhouette frame (stylized laser-cut ornament profile from reference) */}
-      {/* Top pointed cap */}
-      <mesh position={[0.055, 0.145, 0]} castShadow>
-        <boxGeometry args={[0.045, 0.022, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-      <mesh position={[0.055, 0.118, 0]} castShadow>
-        <boxGeometry args={[0.09, 0.024, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-      {/* Flat light-wood inner cutout backing */}
-      <mesh position={[0.055, 0.04, -0.003]}>
-        <boxGeometry args={[0.082, 0.135, 0.008]} />
-        <meshStandardMaterial color={warmBacking} roughness={0.72} />
-      </mesh>
-      {/* Left, center, right vertical laser-cut slats */}
-      <mesh position={[0.012, 0.04, 0]} castShadow>
-        <boxGeometry args={[0.016, 0.145, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-      <mesh position={[0.055, 0.04, 0]} castShadow>
-        <boxGeometry args={[0.014, 0.145, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-      <mesh position={[0.098, 0.04, 0]} castShadow>
-        <boxGeometry args={[0.016, 0.145, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-      {/* Lower base bar & scroll bracket */}
-      <mesh position={[0.055, -0.04, 0]} castShadow>
-        <boxGeometry args={[0.095, 0.022, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-      <mesh position={[0.035, -0.082, 0]} rotation={[0, 0, 0.35]} castShadow>
-        <boxGeometry args={[0.068, 0.018, depth]} />
-        <meshStandardMaterial color={darkWood} roughness={0.7} />
-      </mesh>
-    </group>
+    <mesh
+      position={[position[0], position[1], position[2] - (pressed ? 0.006 : 0)]}
+      castShadow
+      receiveShadow
+      onClick={(e) => {
+        e.stopPropagation();
+        if (disabled) return;
+        setPressed(true);
+        onPress();
+        setTimeout(() => setPressed(false), 120);
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        if (!disabled) {
+          setHovered(true);
+          document.body.style.cursor = 'pointer';
+        }
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = 'auto';
+      }}
+    >
+      <boxGeometry args={[0.072, 0.072, 0.018]} />
+      <meshStandardMaterial attach="material-0" color="#3e2212" roughness={0.7} />
+      <meshStandardMaterial attach="material-1" color="#3e2212" roughness={0.7} />
+      <meshStandardMaterial attach="material-2" color="#3e2212" roughness={0.7} />
+      <meshStandardMaterial attach="material-3" color="#3e2212" roughness={0.7} />
+      <meshStandardMaterial
+        key={texture.uuid}
+        attach="material-4"
+        map={texture}
+        roughness={0.58}
+        transparent={disabled}
+        opacity={disabled ? 0.45 : 1}
+      />
+      <meshStandardMaterial attach="material-5" color="#3e2212" roughness={0.75} />
+    </mesh>
+  );
+}
+
+/**
+ * Crisp laser-cut dark-wood Victorian lantern silhouette extruded from a real 2D vector shape
+ * with true cutout window panes (faithful to the BookTok wooden plaque reference photo!).
+ */
+function LaserCutLanternSilhouette({ x }: { x: number }) {
+  const geometry = useMemo(() => {
+    const outer = new THREE.Shape();
+    // Draw clean symmetrical classic street-lantern silhouette in local coords
+    outer.moveTo(0.0, -0.14); // bracket attach lower
+    outer.lineTo(0.015, -0.14);
+    outer.quadraticCurveTo(0.055, -0.115, 0.085, -0.075);
+    // Base pedestal
+    outer.lineTo(0.115, -0.075);
+    outer.lineTo(0.105, -0.052);
+    // Flared lantern body (right side going up)
+    outer.lineTo(0.135, 0.075);
+    // Eave lip
+    outer.lineTo(0.155, 0.082);
+    outer.lineTo(0.155, 0.095);
+    // Domed pyramidal roof
+    outer.quadraticCurveTo(0.115, 0.125, 0.092, 0.165);
+    // Finial tip
+    outer.quadraticCurveTo(0.08, 0.195, 0.068, 0.165);
+    // Left roof
+    outer.quadraticCurveTo(0.045, 0.125, 0.005, 0.095);
+    outer.lineTo(0.005, 0.082);
+    outer.lineTo(0.025, 0.075);
+    // Left body going down
+    outer.lineTo(0.055, -0.052);
+    outer.lineTo(0.045, -0.075);
+    outer.lineTo(0.055, -0.075);
+    outer.quadraticCurveTo(0.032, -0.098, 0.0, -0.112);
+    outer.closePath();
+
+    // Two crisp laser-cut window holes inside the lantern body
+    const leftPane = new THREE.Path();
+    leftPane.moveTo(0.062, -0.038);
+    leftPane.lineTo(0.074, -0.038);
+    leftPane.lineTo(0.074, 0.066);
+    leftPane.lineTo(0.042, 0.066);
+    leftPane.closePath();
+    outer.holes.push(leftPane);
+
+    const rightPane = new THREE.Path();
+    rightPane.moveTo(0.086, -0.038);
+    rightPane.lineTo(0.098, -0.038);
+    rightPane.lineTo(0.118, 0.066);
+    rightPane.lineTo(0.086, 0.066);
+    rightPane.closePath();
+    outer.holes.push(rightPane);
+
+    return new THREE.ExtrudeGeometry(outer, {
+      depth: 0.016,
+      bevelEnabled: true,
+      bevelThickness: 0.002,
+      bevelSize: 0.002,
+      bevelSegments: 2,
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
+  return (
+    <mesh position={[x, 0.01, -0.006]} geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial color="#4a2b18" roughness={0.68} />
+    </mesh>
   );
 }
 
@@ -277,8 +424,12 @@ interface ReadingCounterSignProps {
   count: number;
   label: string;
   isFocused: boolean;
+  canEdit: boolean;
   hideBannerText?: boolean;
   onSelect: () => void;
+  onIncrement: () => void;
+  onDecrement: () => void;
+  onClickNumber: () => void;
 }
 
 export function ReadingCounterSign({
@@ -286,8 +437,12 @@ export function ReadingCounterSign({
   count,
   label,
   isFocused,
+  canEdit,
   hideBannerText = false,
   onSelect,
+  onIncrement,
+  onDecrement,
+  onClickNumber,
 }: ReadingCounterSignProps) {
   const [hovered, setHovered] = useState(false);
 
@@ -314,7 +469,7 @@ export function ReadingCounterSign({
 
   const frameColor = '#4a2b18';
   const metalColor = '#5e5b59';
-  const plaqueW = 0.66;
+  const plaqueW = 0.78;
   const plaqueH = 0.54;
 
   return (
@@ -322,39 +477,34 @@ export function ReadingCounterSign({
       position={position}
       onClick={(e) => {
         e.stopPropagation();
-        onSelect();
+        if (!isFocused) onSelect();
       }}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
-        document.body.style.cursor = 'pointer';
+        if (!isFocused) document.body.style.cursor = 'pointer';
       }}
       onPointerOut={() => {
         setHovered(false);
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Subtle hover lift */}
       <group scale={hovered && !isFocused ? 1.03 : 1}>
-        {/* Two top laser-cut wooden hanging tabs + vertical silver-metal hanging rings (exact reference style!) */}
-        {[-0.2, 0.2].map((hx, idx) => (
+        {/* Two top laser-cut wooden hanging tabs + vertical metal hanging rings */}
+        {[-0.24, 0.24].map((hx, idx) => (
           <group key={idx} position={[hx, plaqueH / 2 + 0.04, 0]}>
-            {/* Rounded wooden ear tab */}
             <mesh position={[0, -0.005, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
               <cylinderGeometry args={[0.036, 0.036, 0.018, 16]} />
               <meshStandardMaterial color="#d4b389" roughness={0.68} />
             </mesh>
-            {/* Thin metal jump ring */}
             <mesh position={[0, 0.042, 0]}>
               <torusGeometry args={[0.022, 0.0045, 8, 16]} />
               <meshStandardMaterial color={metalColor} metalness={0.75} roughness={0.3} />
             </mesh>
-            {/* Vertical hook wire up to wall pin */}
             <mesh position={[0, 0.095, 0]}>
               <cylinderGeometry args={[0.004, 0.004, 0.075, 8]} />
               <meshStandardMaterial color={metalColor} metalness={0.75} roughness={0.3} />
             </mesh>
-            {/* Small wall pin */}
             <mesh position={[0, 0.135, -0.014]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.011, 0.011, 0.028, 10]} />
               <meshStandardMaterial color="#2a2625" metalness={0.6} roughness={0.4} />
@@ -384,14 +534,44 @@ export function ReadingCounterSign({
           <meshStandardMaterial attach="material-5" color={frameColor} roughness={0.75} />
         </mesh>
 
-        {/* 3 Hanging Walnut Digit Tiles (0 2 4) */}
-        <DigitHangingTile digit={digits[0]} x={-0.175} />
-        <DigitHangingTile digit={digits[1]} x={0} />
-        <DigitHangingTile digit={digits[2]} x={0.175} />
+        {/* Built-in 3D Carved Wooden - and + Buttons directly inside the plaque (visible & clickable when focused!) */}
+        {isFocused && canEdit && (
+          <>
+            <CarvedWoodenStepperButton
+              symbol="−"
+              position={[-0.315, -0.09, 0.028]}
+              disabled={clamped <= 0}
+              onPress={onDecrement}
+            />
+            <CarvedWoodenStepperButton
+              symbol="+"
+              position={[0.315, -0.09, 0.028]}
+              disabled={clamped >= 999}
+              onPress={onIncrement}
+            />
+          </>
+        )}
 
-        {/* Lower Attached Dark Walnut Name Plaque (matching reference silhouette!) */}
+        {/* 3 Hanging Walnut Digit Tiles — tapping them in focus mode opens direct numeric input! */}
+        <DigitHangingTile
+          digit={digits[0]}
+          x={-0.175}
+          onClick={isFocused && canEdit ? onClickNumber : undefined}
+        />
+        <DigitHangingTile
+          digit={digits[1]}
+          x={0}
+          onClick={isFocused && canEdit ? onClickNumber : undefined}
+        />
+        <DigitHangingTile
+          digit={digits[2]}
+          x={0.175}
+          onClick={isFocused && canEdit ? onClickNumber : undefined}
+        />
+
+        {/* Lower Attached Dark Walnut Name Plaque */}
         <mesh position={[0, -plaqueH / 2 - 0.068, 0.008]} castShadow receiveShadow>
-          <boxGeometry args={[0.56, 0.112, 0.022]} />
+          <boxGeometry args={[0.62, 0.112, 0.022]} />
           <meshStandardMaterial attach="material-0" color={frameColor} roughness={0.68} />
           <meshStandardMaterial attach="material-1" color={frameColor} roughness={0.68} />
           <meshStandardMaterial attach="material-2" color={frameColor} roughness={0.68} />
@@ -405,8 +585,8 @@ export function ReadingCounterSign({
           <meshStandardMaterial attach="material-5" color={frameColor} roughness={0.75} />
         </mesh>
 
-        {/* Flat laser-cut dark-wood ornamental silhouette on the right edge (no literal lamp) */}
-        <LaserCutWoodSideMotif x={plaqueW / 2 + 0.022} />
+        {/* Crisp Extruded Laser-Cut Lantern Silhouette on right edge */}
+        <LaserCutLanternSilhouette x={plaqueW / 2 + 0.015} />
       </group>
     </group>
   );

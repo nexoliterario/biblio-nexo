@@ -72,6 +72,11 @@ interface LibraryState {
   isAccountOpen: boolean;
   isCommunityOpen: boolean;
   isReadingCounterFocused: boolean;
+  isEditingCounterNumber: boolean;
+  counterScreenRects: {
+    banner: { left: number; top: number; width: number; height: number };
+    digits: { left: number; top: number; width: number; height: number };
+  } | null;
   storyShareTarget: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null;
   unlockedAchievementIds: MovableDecorId[];
   achievementToast: AchievementStatus | null;
@@ -130,6 +135,13 @@ interface LibraryState {
   setAccountOpen: (open: boolean) => void;
   setCommunityOpen: (open: boolean) => void;
   setReadingCounterFocused: (focused: boolean) => void;
+  setEditingCounterNumber: (editing: boolean) => void;
+  setCounterScreenRects: (
+    rects: {
+      banner: { left: number; top: number; width: number; height: number };
+      digits: { left: number; top: number; width: number; height: number };
+    } | null
+  ) => void;
   updateReadingCounter: (patch: { count?: number; name?: string }) => void;
   setStoryShareTarget: (target: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null) => void;
   dismissAchievementToast: () => void;
@@ -355,6 +367,8 @@ export const useLibraryStore = create<LibraryState>()(
       isAccountOpen: false,
       isCommunityOpen: false,
       isReadingCounterFocused: false,
+      isEditingCounterNumber: false,
+      counterScreenRects: null,
       storyShareTarget: null,
       unlockedAchievementIds: ['crystal', 'hourglass'],
       achievementToast: null,
@@ -979,9 +993,13 @@ export const useLibraryStore = create<LibraryState>()(
       setReadingCounterFocused: (isReadingCounterFocused) =>
         set((state) => ({
           isReadingCounterFocused,
+          isEditingCounterNumber: false,
+          counterScreenRects: isReadingCounterFocused ? state.counterScreenRects : null,
           selectedBookId: isReadingCounterFocused ? null : state.selectedBookId,
           isSettingsOpen: isReadingCounterFocused ? false : state.isSettingsOpen,
         })),
+      setEditingCounterNumber: (isEditingCounterNumber) => set({ isEditingCounterNumber }),
+      setCounterScreenRects: (counterScreenRects) => set({ counterScreenRects }),
       updateReadingCounter: (patch) => {
         const current = get().decor;
         const nextDecor: DecorSettings = {

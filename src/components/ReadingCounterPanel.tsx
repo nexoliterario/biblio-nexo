@@ -1,14 +1,19 @@
-import { Check, Minus, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 
 /**
- * Seamlessly integrated controls overlaid directly onto the zoomed-in 3D wooden counter sign
- * (no separate modal/card window!): `-` and `+` buttons flank the hanging number tiles,
- * and the reader's name is edited directly in-place on the lower dark-wood nameplate.
+ * Pixel-exact in-place overlays projected directly onto the 3D wooden counter sign:
+ * - Name input sits strictly inside the lower dark-wood nameplate (no floating box!)
+ * - Tapping any of the 3 wooden number tiles activates a direct numeric input right over the digits
+ * - `-` and `+` buttons are carved directly as 3D wooden pieces inside ReadingCounterSign.tsx
  */
 export function ReadingCounterPanel() {
   const isFocused = useLibraryStore((s) => s.isReadingCounterFocused);
   const setFocused = useLibraryStore((s) => s.setReadingCounterFocused);
+  const isEditingNumber = useLibraryStore((s) => s.isEditingCounterNumber);
+  const setEditingNumber = useLibraryStore((s) => s.setEditingCounterNumber);
+  const rects = useLibraryStore((s) => s.counterScreenRects);
   const viewingProfile = useLibraryStore((s) => s.viewingProfile);
   const viewingBooks = useLibraryStore((s) => s.viewingBooks);
   const myProfile = useLibraryStore((s) => s.profile);
@@ -16,7 +21,8 @@ export function ReadingCounterPanel() {
   const myDecor = useLibraryStore((s) => s.decor);
   const updateReadingCounter = useLibraryStore((s) => s.updateReadingCounter);
 
-  if (!isFocused) return null;
+  const numInputRef = useRef<HTMLInputElement>(null);
+  const [draftNum, setDraftNum] = useState('');
 
   const isVisitor = Boolean(viewingProfile);
   const activeProfile = viewingProfile || myProfile;
@@ -28,6 +34,18 @@ export function ReadingCounterPanel() {
       ? activeDecor.readingCounterCount
       : activeBooks.filter((b) => b.readingStatus === 'read').length;
 
+  useEffect(() => {
+    if (isEditingNumber) {
+      setDraftNum(String(count));
+      setTimeout(() => {
+        numInputRef.current?.focus();
+        numInputRef.current?.select();
+      }, 20);
+    }
+  }, [isEditingNumber, count]);
+
+  if (!isFocused) return null;
+
   const defaultName = activeProfile?.displayName
     ? `Biblioteca de ${activeProfile.displayName.split(' ')[0]}`
     : activeProfile?.username
@@ -37,9 +55,17 @@ export function ReadingCounterPanel() {
   const nameValue =
     activeDecor.readingCounterName !== undefined ? activeDecor.readingCounterName : defaultName;
 
+  const commitDraftNumber = () => {
+    const parsed = parseInt(draftNum.replace(/[^0-9]/g, ''), 10);
+    if (!Number.isNaN(parsed)) {
+      updateReadingCounter({ count: Math.max(0, Math.min(999, parsed)) });
+    }
+    setEditingNumber(false);
+  };
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
-      {/* Subtle close / done pill at top-right of the focused sign area */}
+    <div className="pointer-events-none fixed inset-0 z-30">
+      {/* Discreet Done pill at top-right to zoom back out */}
       <button
         type="button"
         onClick={() => setFocused(false)}
@@ -50,46 +76,73 @@ export function ReadingCounterPanel() {
         Listo
       </button>
 
-      {/* Inline controls anchored directly over the centered 3D wooden counter */}
-      {!isVisitor && (
-        <div className="relative w-[min(86vw,430px)] aspect-[1.08/1] flex flex-col items-center justify-center">
-          {/* Tactile - and + buttons flanking the 3 hanging wooden digit tiles */}
-          <div className="w-full flex items-center justify-between px-1 sm:px-2 translate-y-[18%]">
-            <button
-              type="button"
-              onClick={() => updateReadingCounter({ count: Math.max(0, count - 1) })}
-              disabled={count <= 0}
-              aria-label="Restar un libro"
-              title="Restar 1"
-              className="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#F5D000] hover:bg-[#ffe14d] active:scale-95 text-[#0D0D0F] border-2 border-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F] flex items-center justify-center cursor-pointer transition disabled:opacity-35"
-            >
-              <Minus className="w-5 h-5 stroke-[2.8]" />
-            </button>
+      {/* In-place transparent name input projected EXACTLY inside the lower dark-wood nameplate */}
+      {!isVisitor && rects && (
+        <div
+          className="pointer-events-auto fixed flex items-center justify-center"
+          style={{
+            left: rects.banner.left,
+            top: rects.banner.top,
+            width: rects.banner.width,
+            height: rects.banner.height,
+          }}
+        >
+          <input
+            type="text"
+            maxLength={36}
+            value={nameValue}
+            onChange={(e) => updateReadingCounter({ name: e.target.value })}
+            placeholder="Tu nombre..."
+            aria-label="Nombre en el cartel"
+            className="w-[92%] bg-transparent text-center font-serif italic font-semibold text-[#f5ebd6] placeholder:text-[#f5ebd6]/50 px-1 py-0.5 border-b border-dashed border-[#f5ebd6]/40 focus:border-[#F5D000] focus:outline-none leading-none"
+            style={{
+              fontSize: `${Math.max(13, Math.min(26, Math.round(rects.banner.height * 0.44)))}px`,
+            }}
+          />
+        </div>
+      )}
 
-            <button
-              type="button"
-              onClick={() => updateReadingCounter({ count: Math.min(999, count + 1) })}
-              disabled={count >= 999}
-              aria-label="Sumar un libro"
-              title="Sumar 1"
-              className="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#F5D000] hover:bg-[#ffe14d] active:scale-95 text-[#0D0D0F] border-2 border-[#0D0D0F] shadow-[3px_3px_0_#0D0D0F] flex items-center justify-center cursor-pointer transition disabled:opacity-35"
-            >
-              <Plus className="w-5 h-5 stroke-[2.8]" />
-            </button>
-          </div>
-
-          {/* In-place transparent text input sitting directly on the lower dark-wood nameplate */}
-          <div className="pointer-events-auto absolute bottom-[6%] sm:bottom-[5%] left-1/2 -translate-x-1/2 w-[66%] sm:w-[62%]">
+      {/* Direct numeric input overlay when the user clicks on the wooden digit tiles */}
+      {!isVisitor && isEditingNumber && rects && (
+        <div
+          className="pointer-events-auto fixed flex items-center justify-center"
+          style={{
+            left: rects.digits.left,
+            top: rects.digits.top,
+            width: rects.digits.width,
+            height: rects.digits.height,
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitDraftNumber();
+            }}
+            className="w-full h-full flex items-center justify-center rounded-[8px] bg-[#3f2313]/95 border-2 border-[#F5D000] shadow-lg px-2"
+          >
             <input
+              ref={numInputRef}
               type="text"
-              maxLength={36}
-              value={nameValue}
-              onChange={(e) => updateReadingCounter({ name: e.target.value })}
-              placeholder="Tu nombre..."
-              aria-label="Nombre en el cartel"
-              className="w-full bg-transparent text-center font-serif italic font-semibold text-[#f5ebd6] placeholder:text-[#f5ebd6]/55 text-base sm:text-xl px-2 py-1 border-b border-dashed border-[#f5ebd6]/45 focus:border-[#F5D000] focus:outline-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={3}
+              value={draftNum}
+              onChange={(e) => {
+                const digitsOnly = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+                setDraftNum(digitsOnly);
+                const parsed = parseInt(digitsOnly, 10);
+                if (!Number.isNaN(parsed)) {
+                  updateReadingCounter({ count: Math.max(0, Math.min(999, parsed)) });
+                }
+              }}
+              onBlur={commitDraftNumber}
+              aria-label="Ingresar cantidad de libros leídos"
+              className="w-full bg-transparent text-center font-serif font-bold text-[#f6eedc] tracking-[0.22em] focus:outline-none"
+              style={{
+                fontSize: `${Math.max(24, Math.min(54, Math.round(rects.digits.height * 0.56)))}px`,
+              }}
             />
-          </div>
+          </form>
         </div>
       )}
     </div>

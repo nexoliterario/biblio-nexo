@@ -49,7 +49,7 @@ import {
 import { DECOR_CATALOG, getVisibleBookcaseModels } from '../../utils/achievements';
 import { ReadingCounterSign } from './ReadingCounterSign';
 
-const COUNTER_OFFSET_X = 1.66;
+const COUNTER_OFFSET_X = 2.02;
 const COUNTER_Y = 1.62;
 const COUNTER_Z = WALL_Z + 0.04;
 
@@ -83,6 +83,8 @@ function CameraOrbitControls({
   const controlsRef = useRef<ThreeOrbitControls | null>(null);
   const currentCenterXRef = useRef(activeTargetX);
   const wasFocusedRef = useRef(false);
+  const lastRectSigRef = useRef('');
+  const setCounterScreenRects = useLibraryStore((s) => s.setCounterScreenRects);
 
   useEffect(() => {
     const startX = activeTargetX;
@@ -119,15 +121,40 @@ function CameraOrbitControls({
       wasFocusedRef.current = true;
       controls.minDistance = 0.85;
       const [cx, cy, cz] = counterFocusPos;
-      // Center the wooden sign squarely in the viewport so inline controls sit directly on the sign!
-      const zoomDist = isPortrait ? 1.85 : 1.38;
-      const desiredTarget = new THREE.Vector3(cx + 0.03, cy - 0.03, cz);
-      const desiredCam = new THREE.Vector3(cx + 0.03, cy - 0.02, cz + zoomDist);
+      // Center the wooden sign squarely in the viewport
+      const zoomDist = isPortrait ? 1.98 : 1.48;
+      const desiredTarget = new THREE.Vector3(cx + 0.04, cy - 0.02, cz);
+      const desiredCam = new THREE.Vector3(cx + 0.04, cy - 0.01, cz + zoomDist);
 
       controls.target.lerp(desiredTarget, speed);
       camera.position.lerp(desiredCam, speed);
       currentCenterXRef.current = controls.target.x;
       controls.update();
+
+      // Project exact 3D corners of the lower dark-wood nameplate & 3 digit tiles into pixel screen coordinates
+      const rect = gl.domElement.getBoundingClientRect();
+      const projectBox = (minX: number, maxX: number, minY: number, maxY: number, z: number) => {
+        const tl = new THREE.Vector3(cx + minX, cy + maxY, cz + z).project(camera);
+        const br = new THREE.Vector3(cx + maxX, cy + minY, cz + z).project(camera);
+        const left = rect.left + ((tl.x + 1) / 2) * rect.width;
+        const right = rect.left + ((br.x + 1) / 2) * rect.width;
+        const top = rect.top + ((-tl.y + 1) / 2) * rect.height;
+        const bottom = rect.top + ((-br.y + 1) / 2) * rect.height;
+        return {
+          left: Math.round(left),
+          top: Math.round(top),
+          width: Math.max(40, Math.round(right - left)),
+          height: Math.max(24, Math.round(bottom - top)),
+        };
+      };
+
+      const banner = projectBox(-0.29, 0.29, -0.39, -0.285, 0.02);
+      const digits = projectBox(-0.25, 0.25, -0.195, 0.015, 0.042);
+      const sig = `${banner.left},${banner.top},${banner.width},${banner.height}|${digits.left},${digits.top},${digits.width},${digits.height}`;
+      if (sig !== lastRectSigRef.current) {
+        lastRectSigRef.current = sig;
+        setCounterScreenRects({ banner, digits });
+      }
       return;
     }
 
@@ -335,6 +362,8 @@ function RoomBookcasesAndBooks({
   const selectBook = useLibraryStore((s) => s.selectBook);
   const isReadingCounterFocused = useLibraryStore((s) => s.isReadingCounterFocused);
   const setReadingCounterFocused = useLibraryStore((s) => s.setReadingCounterFocused);
+  const setEditingCounterNumber = useLibraryStore((s) => s.setEditingCounterNumber);
+  const updateReadingCounter = useLibraryStore((s) => s.updateReadingCounter);
 
   const books = viewingProfile ? viewingBooks : myBooks;
   const activeProfile = viewingProfile || myProfile;
@@ -661,8 +690,12 @@ function RoomBookcasesAndBooks({
         count={counterCount}
         label={counterLabel}
         isFocused={isReadingCounterFocused}
+        canEdit={!viewingProfile}
         hideBannerText={isReadingCounterFocused && !viewingProfile}
-        onSelect={() => setReadingCounterFocused(!isReadingCounterFocused)}
+        onSelect={() => setReadingCounterFocused(true)}
+        onIncrement={() => updateReadingCounter({ count: Math.min(999, counterCount + 1) })}
+        onDecrement={() => updateReadingCounter({ count: Math.max(0, counterCount - 1) })}
+        onClickNumber={() => setEditingCounterNumber(true)}
       />
 
       {/* 3D Books across all Bookcases */}
@@ -695,6 +728,8 @@ export function BookshelfScene() {
   const selectBook = useLibraryStore((s) => s.selectBook);
   const isReadingCounterFocused = useLibraryStore((s) => s.isReadingCounterFocused);
   const setReadingCounterFocused = useLibraryStore((s) => s.setReadingCounterFocused);
+  const setEditingCounterNumber = useLibraryStore((s) => s.setEditingCounterNumber);
+  const updateReadingCounter = useLibraryStore((s) => s.updateReadingCounter);
   const theme = SHELF_THEMES[themeId] || SHELF_THEMES['nexo-editorial'];
 
   const visibleModels = useMemo(

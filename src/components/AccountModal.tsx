@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
-  Copy,
   Eye,
   Globe,
   Instagram,
@@ -220,7 +219,12 @@ export function AccountModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-3 sm:p-5">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-3 sm:p-5"
+    >
       <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto nexo-card-cream text-[#1C1C22]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 bg-[#901D78] nexo-chevron-bg text-white border-b-2 border-[#0D0D0F]">
@@ -467,7 +471,6 @@ export function AccountModal() {
                     disabled={saving}
                     className="nexo-btn nexo-btn-primary px-4 py-2 text-xs flex items-center gap-1.5"
                   >
-                    <Copy className="w-3.5 h-3.5 hidden" />
                     {saving ? 'Guardando...' : 'Guardar perfil'}
                   </button>
                 </div>

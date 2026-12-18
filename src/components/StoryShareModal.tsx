@@ -105,7 +105,12 @@ export function StoryShareModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/80 backdrop-blur-sm p-3 sm:p-5">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setTarget(null);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/80 backdrop-blur-sm p-3 sm:p-5"
+    >
       <div className="w-full max-w-md max-h-[94dvh] overflow-y-auto nexo-card-cream text-[#1C1C22]">
         <div className="flex items-center justify-between px-5 py-4 bg-[#901D78] nexo-chevron-bg text-white border-b-2 border-[#0D0D0F]">
           <div>

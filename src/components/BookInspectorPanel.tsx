@@ -246,7 +246,11 @@ export function BookInspectorPanel() {
   };
 
   return (
-    <aside className="fixed inset-x-0 bottom-0 max-h-[60dvh] rounded-t-[18px] border-t-2 border-x-2 border-[#0D0D0F] bg-[#F4F1E8] shadow-[0_-6px_0_#0D0D0F] md:inset-x-auto md:right-5 md:top-[88px] md:bottom-4 md:max-h-none md:w-[400px] md:rounded-[12px] md:border-2 md:shadow-[5px_5px_0_#0D0D0F] z-30 flex flex-col overflow-hidden text-[#1C1C22]">
+    <aside className="fixed inset-x-0 bottom-0 max-h-[60dvh] rounded-t-[20px] border-t-2 border-x-2 border-[#0D0D0F] bg-[#F4F1E8] shadow-[0_-6px_0_#0D0D0F] md:inset-x-auto md:right-5 md:top-[86px] md:bottom-4 md:max-h-none md:w-[400px] md:rounded-[14px] md:border-2 md:shadow-[5px_5px_0_#0D0D0F] z-30 flex flex-col overflow-hidden text-[#1C1C22]">
+      {/* Mobile tactile handle */}
+      <div className="md:hidden shrink-0 flex justify-center pt-2 pb-1 bg-[#901D78]">
+        <span className="w-10 h-1 rounded-full bg-white/35" />
+      </div>
       {/* Nexo Purple Editorial Header */}
       <div className="bg-[#901D78] nexo-chevron-bg text-white px-4 md:px-5 py-3 md:py-4 border-b-2 border-[#0D0D0F] flex items-start justify-between gap-3">
         <div className="min-w-0">

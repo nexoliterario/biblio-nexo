@@ -92,7 +92,12 @@ export function CommunityModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-2.5 sm:p-5">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-2.5 sm:p-5"
+    >
       <div className="w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden nexo-card-cream text-[#1C1C22]">
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-4 bg-[#901D78] nexo-chevron-bg text-white border-b-2 border-[#0D0D0F]">

@@ -38,7 +38,9 @@ export function App() {
   const isLoadingPublicView = useLibraryStore((s) => s.isLoadingPublicView);
   const profile = useLibraryStore((s) => s.profile);
   const selectedBookId = useLibraryStore((s) => s.selectedBookId);
+  const selectBook = useLibraryStore((s) => s.selectBook);
   const isSettingsOpen = useLibraryStore((s) => s.isSettingsOpen);
+  const nexoCatalogCount = useLibraryStore((s) => s.nexoCatalog.length);
   const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
   const stepBookcase = useLibraryStore((s) => s.stepBookcase);
 
@@ -87,14 +89,37 @@ export function App() {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [menuOpen]);
 
+  // Keyboard navigation on desktop: Left/Right arrows pan bookcases, Escape closes open panels
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        if (menuOpen) setMenuOpen(false);
+        else if (selectedBookId) selectBook(null);
+        else if (isSettingsOpen) setSettingsOpen(false);
+      } else if (!selectedBookId && e.key === 'ArrowLeft') {
+        stepBookcase(-1);
+      } else if (!selectedBookId && e.key === 'ArrowRight') {
+        stepBookcase(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen, selectedBookId, isSettingsOpen, selectBook, setSettingsOpen, stepBookcase]);
+
   const isVisitor = Boolean(viewingProfile);
   const displayedBooks = isVisitor ? viewingBooks : books;
   const readCount = displayedBooks.filter((b) => b.readingStatus === 'read').length;
 
   const achievements = useMemo(() => computeAchievements(books), [books]);
-  const unlockedCount = achievements.filter((a) => a.unlocked).length;
   const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(displayedBooks), [displayedBooks]);
   const activeBookcaseStatus = bookcaseUnlocks[activeBookcaseIndex];
+  const unlockableBookcases = bookcaseUnlocks.filter((b) => b.index > 0);
+  const totalUnlocked =
+    achievements.filter((a) => a.unlocked).length +
+    unlockableBookcases.filter((b) => b.unlocked).length;
+  const totalRewards = achievements.length + unlockableBookcases.length;
 
   const sharedCount = useMemo(() => {
     if (!isVisitor || viewingProfile?.id === profile?.id) return 0;
@@ -176,21 +201,6 @@ export function App() {
                 </div>
 
                 <div className="p-2 space-y-1">
-                  {!isVisitor && (
-                    <button
-                      onClick={() => runMenuAction(() => setCatalogOpen(true))}
-                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] hover:bg-[#F5D000] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Library className="w-4 h-4 text-[#901D78]" />
-                        Catálogo Nexo Editorial
-                      </span>
-                      <span className="font-mono-nexo text-[9px] px-1.5 py-0.5 rounded bg-[#0D0D0F] text-[#F5D000]">
-                        22
-                      </span>
-                    </button>
-                  )}
-
                   <button
                     onClick={() => runMenuAction(() => setCommunityOpen(true))}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
@@ -198,31 +208,6 @@ export function App() {
                     <Users className="w-4 h-4 text-[#901D78]" />
                     Comunidad y Reseñas
                   </button>
-
-                  {!isVisitor && (
-                    <>
-                      <button
-                        onClick={() => runMenuAction(() => setSettingsOpen(true, 'decor'))}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                      >
-                        <Sparkles className="w-4 h-4 text-[#901D78]" />
-                        Adornos 3D móviles
-                      </button>
-
-                      <button
-                        onClick={() => runMenuAction(() => setSettingsOpen(true, 'achievements'))}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Trophy className="w-4 h-4 text-[#901D78]" />
-                          Logros y Trofeos
-                        </span>
-                        <span className="font-mono-nexo text-[10px] px-1.5 py-0.5 rounded bg-[#F5D000] border border-[#0D0D0F] text-[#0D0D0F]">
-                          {unlockedCount}/{achievements.length}
-                        </span>
-                      </button>
-                    </>
-                  )}
 
                   <button
                     onClick={() => runMenuAction(() => setStoryShareTarget({ mode: 'shelfie' }))}
@@ -233,13 +218,39 @@ export function App() {
                   </button>
 
                   {!isVisitor && (
-                    <div className="pt-1 mt-1 border-t border-[#0D0D0F]/15">
+                    <div className="pt-1 mt-1 border-t border-[#0D0D0F]/15 space-y-1">
                       <button
                         onClick={() => runMenuAction(() => setSettingsOpen(true, 'settings'))}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[8px] hover:bg-[#EAE5D7] text-left text-xs font-display font-bold text-[#5A5A66] transition cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] hover:bg-[#F5D000] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
                       >
-                        <SlidersHorizontal className="w-4 h-4" />
-                        Ambiente 3D y Ajustes
+                        <SlidersHorizontal className="w-4 h-4 text-[#901D78]" />
+                        Mi Habitación 3D
+                      </button>
+
+                      <button
+                        onClick={() => runMenuAction(() => setSettingsOpen(true, 'achievements'))}
+                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] hover:bg-[#F7EAF4] text-left text-xs font-display font-bold text-[#0D0D0F] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Trophy className="w-4 h-4 text-[#901D78]" />
+                          Logros y Modelos
+                        </span>
+                        <span className="font-mono-nexo text-[10px] px-1.5 py-0.5 rounded bg-[#F5D000] border border-[#0D0D0F] text-[#0D0D0F]">
+                          {totalUnlocked}/{totalRewards}
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => runMenuAction(() => setCatalogOpen(true))}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-[8px] hover:bg-[#EAE5D7] text-left text-xs font-display font-bold text-[#5A5A66] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Library className="w-4 h-4" />
+                          Catálogo Nexo Editorial
+                        </span>
+                        <span className="font-mono-nexo text-[9px] px-1.5 py-0.5 rounded bg-[#0D0D0F] text-[#F5D000]">
+                          {nexoCatalogCount}
+                        </span>
                       </button>
                     </div>
                   )}
@@ -364,7 +375,7 @@ export function App() {
                 <Sparkles className="w-4 h-4 text-[#901D78] shrink-0" />
                 <span>Adornos</span>
                 <span className="font-mono-nexo text-[9px] px-1 py-0.2 rounded bg-[#0D0D0F] text-[#F5D000]">
-                  {unlockedCount}/{achievements.length}
+                  {totalUnlocked}/{totalRewards}
                 </span>
               </button>
             </div>

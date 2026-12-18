@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ExternalLink, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { findDuplicateBook } from '../services/socialService';
+import { resolveNexoCoverUrl } from '../services/nexoCatalog';
+import { encodeShelfIndex } from '../types/book';
+import { computeBookcaseUnlocks } from '../utils/achievements';
 
 const CATEGORIES = [
   { id: 'all', label: 'Todos' },
@@ -22,6 +25,7 @@ export function NexoCatalogModal() {
   const syncNexoCatalog = useLibraryStore((s) => s.syncNexoCatalog);
   const addNexoBook = useLibraryStore((s) => s.addNexoBook);
   const selectBook = useLibraryStore((s) => s.selectBook);
+  const activeBookcaseIndex = useLibraryStore((s) => s.activeBookcaseIndex);
 
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
@@ -47,11 +51,13 @@ export function NexoCatalogModal() {
   }, [nexoCatalog, query, activeCategory]);
 
   const handleAddFeatured = () => {
+    const unlocks = computeBookcaseUnlocks(books);
+    const targetBc = unlocks[activeBookcaseIndex]?.unlocked ? activeBookcaseIndex : 0;
     const featured = nexoCatalog
       .filter((b) => !findDuplicateBook(books, { nexoId: b.id, title: b.title, author: b.author }))
       .slice(0, 5);
     featured.forEach((item, idx) => {
-      addNexoBook(item, idx % 3);
+      addNexoBook(item, encodeShelfIndex(targetBc, idx % 4));
     });
     selectBook(null);
     setOpen(false);
@@ -60,7 +66,12 @@ export function NexoCatalogModal() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-3 sm:p-5">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0D0F]/75 backdrop-blur-sm p-3 sm:p-5"
+    >
       <div className="w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden nexo-card-cream text-[#1C1C22]">
         {/* Header */}
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-[#901D78] nexo-chevron-bg text-white border-b-2 border-[#0D0D0F]">
@@ -156,7 +167,7 @@ export function NexoCatalogModal() {
                     <div className="flex gap-3.5">
                       <div className="w-20 h-28 shrink-0 rounded-[6px] overflow-hidden border-2 border-[#0D0D0F] bg-[#EAE5D7]">
                         <img
-                          src={item.coverUrl}
+                          src={resolveNexoCoverUrl(item.coverUrl)}
                           alt={item.title}
                           loading="lazy"
                           className="w-full h-full object-cover"

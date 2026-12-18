@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
-  KeyRound,
   Lock,
   Palette,
   RotateCcw,
@@ -55,16 +54,20 @@ export function SettingsDrawer() {
   const moveAllDecorToPrimaryBookcase = useLibraryStore((s) => s.moveAllDecorToPrimaryBookcase);
   const toggleDecor = useLibraryStore((s) => s.toggleDecor);
   const setDecorPlacement = useLibraryStore((s) => s.setDecorPlacement);
-  const geminiApiKey = useLibraryStore((s) => s.geminiApiKey);
-  const setGeminiApiKey = useLibraryStore((s) => s.setGeminiApiKey);
   const resetDemoLibrary = useLibraryStore((s) => s.resetDemoLibrary);
 
   const [bulkFeedback, setBulkFeedback] = useState<'books' | 'decor' | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const achievements = useMemo(() => computeAchievements(books), [books]);
   const bookcaseUnlocks = useMemo(() => computeBookcaseUnlocks(books), [books]);
   const unlockedSet = useMemo(() => getUnlockedDecorSet(books), [books]);
-  const unlockedCount = achievements.filter((a) => a.unlocked).length;
+
+  const unlockableBookcases = bookcaseUnlocks.filter((b) => b.index > 0);
+  const totalUnlocked =
+    achievements.filter((a) => a.unlocked).length +
+    unlockableBookcases.filter((b) => b.unlocked).length;
+  const totalRewards = achievements.length + unlockableBookcases.length;
 
   const activeBookcaseModel = BOOKCASE_MODELS[activeBookcaseIndex] || BOOKCASE_MODELS[0];
   const currentWoodFinish: WoodFinishId =
@@ -81,21 +84,29 @@ export function SettingsDrawer() {
   if (!isOpen) return null;
 
   return (
-    <aside className="fixed inset-x-0 bottom-0 max-h-[52dvh] rounded-t-[18px] border-t-2 border-x-2 border-[#0D0D0F] bg-[#F4F1E8] shadow-[0_-6px_0_#0D0D0F] md:inset-x-auto md:right-5 md:top-[88px] md:bottom-4 md:max-h-none md:w-[380px] md:rounded-[12px] md:border-2 md:shadow-[5px_5px_0_#0D0D0F] z-30 flex flex-col overflow-hidden text-[#1C1C22]">
+    <aside className="fixed inset-x-0 bottom-0 max-h-[54dvh] rounded-t-[20px] border-t-2 border-x-2 border-[#0D0D0F] bg-[#F4F1E8] shadow-[0_-6px_0_#0D0D0F] md:inset-x-auto md:right-5 md:top-[86px] md:bottom-4 md:max-h-none md:w-[380px] md:rounded-[14px] md:border-2 md:shadow-[5px_5px_0_#0D0D0F] z-30 flex flex-col overflow-hidden text-[#1C1C22]">
+      {/* Mobile tactile handle */}
+      <div className="md:hidden shrink-0 flex justify-center pt-2 pb-1 bg-[#0D0D0F]">
+        <span className="w-10 h-1 rounded-full bg-white/30" />
+      </div>
+
       {/* Header */}
-      <div className="shrink-0 flex items-center justify-between px-4 py-3 bg-[#0D0D0F] text-white border-b-2 border-[#F5D000]">
+      <div className="shrink-0 flex items-center justify-between px-4 py-2.5 md:py-3 bg-[#0D0D0F] text-white border-b-2 border-[#F5D000]">
         <div>
           <span className="font-mono-nexo text-[9px] uppercase tracking-widest text-[#F5D000]">
-            VISTA EN VIVO · PERSONALIZÁ TU HABITACIÓN 3D
+            VISTA EN VIVO · TU RINCÓN LECTOR 3D
           </span>
           <h2 className="font-display text-lg font-bold leading-tight">
-            {tab === 'decor' && 'Adornos 3D'}
-            {tab === 'achievements' && `Logros y Modelos (${unlockedCount}/${achievements.length})`}
-            {tab === 'settings' && 'Habitación y Ambiente'}
+            {tab === 'decor' && 'Adornos y Objetos 3D'}
+            {tab === 'achievements' && `Logros y Desbloqueables (${totalUnlocked}/${totalRewards})`}
+            {tab === 'settings' && 'Mi Habitación 3D'}
           </h2>
         </div>
         <button
-          onClick={() => setOpen(false)}
+          onClick={() => {
+            setConfirmReset(false);
+            setOpen(false);
+          }}
           className="nexo-icon-btn w-8 h-8 flex items-center justify-center"
           aria-label="Cerrar panel"
         >
@@ -103,11 +114,11 @@ export function SettingsDrawer() {
         </button>
       </div>
 
-      {/* 3 Clean Tabs */}
+      {/* 3 Clean Cozy Tabs */}
       <div className="shrink-0 grid grid-cols-3 gap-1.5 px-3.5 py-2.5 bg-[#EAE5D7] border-b-2 border-[#0D0D0F]">
         <button
           onClick={() => setTab('decor')}
-          className={`py-1.5 rounded-[6px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] flex items-center justify-center gap-1 cursor-pointer transition ${
+          className={`py-1.5 rounded-[7px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] flex items-center justify-center gap-1 cursor-pointer transition ${
             tab === 'decor'
               ? 'bg-[#901D78] text-white shadow-[2px_2px_0_#0D0D0F]'
               : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
@@ -118,18 +129,18 @@ export function SettingsDrawer() {
         </button>
         <button
           onClick={() => setTab('achievements')}
-          className={`py-1.5 rounded-[6px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] flex items-center justify-center gap-1 cursor-pointer transition ${
+          className={`py-1.5 rounded-[7px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] flex items-center justify-center gap-1 cursor-pointer transition ${
             tab === 'achievements'
               ? 'bg-[#F5D000] text-[#0D0D0F] shadow-[2px_2px_0_#0D0D0F]'
               : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
           }`}
         >
           <Trophy className="w-3 h-3" />
-          Logros {unlockedCount}/{achievements.length}
+          Logros {totalUnlocked}/{totalRewards}
         </button>
         <button
           onClick={() => setTab('settings')}
-          className={`py-1.5 rounded-[6px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] flex items-center justify-center gap-1 cursor-pointer transition ${
+          className={`py-1.5 rounded-[7px] text-[11px] font-display font-bold border-2 border-[#0D0D0F] flex items-center justify-center gap-1 cursor-pointer transition ${
             tab === 'settings'
               ? 'bg-[#0D0D0F] text-[#F5D000] shadow-[2px_2px_0_#901D78]'
               : 'bg-white text-[#1C1C22] hover:bg-[#F7EAF4]'
@@ -149,8 +160,9 @@ export function SettingsDrawer() {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono-nexo text-[10px] font-bold uppercase tracking-wider text-[#901D78] flex items-center gap-1">
                   <Star className="w-3 h-3 fill-current" />
-                  Biblioteca principal: {primaryBookcaseModel.shortName}
+                  Principal: {primaryBookcaseModel.shortName}
                 </span>
+                <span className="text-[10px] text-[#5A5A66]">Acomodo rápido</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -193,7 +205,7 @@ export function SettingsDrawer() {
             >
               <span className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#F5D000]" />
-                Guirnalda de luces cálidas
+                Guirnalda cálida (Clásica)
               </span>
               <span className="font-mono-nexo text-[10px]">
                 {decor.fairyLights ? 'ACTIVA' : 'OFF'}
@@ -247,18 +259,19 @@ export function SettingsDrawer() {
                                   key={bc.id}
                                   type="button"
                                   disabled={!unlocked}
+                                  title={unlocked ? bc.name : `Bloqueada: ${bc.unlockDesc}`}
                                   onClick={() => {
                                     setDecorPlacement(id, {
                                       shelfIndex: encodeShelfIndex(bc.index, currentLocal),
                                     });
                                     setActiveBookcaseIndex(bc.index);
                                   }}
-                                  className={`px-1.5 py-0.5 rounded-[5px] border border-[#0D0D0F] text-[10px] font-display font-bold ${
+                                  className={`px-2 py-0.5 rounded-[5px] border border-[#0D0D0F] text-[10px] font-display font-bold ${
                                     currentBc === bc.index
                                       ? 'bg-[#901D78] text-white'
                                       : unlocked
                                       ? 'bg-[#F4F1E8] text-[#1C1C22] hover:bg-[#F5D000] cursor-pointer'
-                                      : 'bg-[#EAE5D7] text-[#5A5A66]/50 cursor-not-allowed'
+                                      : 'bg-[#EAE5D7] text-[#5A5A66]/45 cursor-not-allowed'
                                   }`}
                                 >
                                   {bc.emoji}
@@ -328,7 +341,7 @@ export function SettingsDrawer() {
               <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
                 Modelos de biblioteca desbloqueables
               </h3>
-              {bookcaseUnlocks.map((bc) => {
+              {unlockableBookcases.map((bc) => {
                 const pct = Math.round((bc.progress / bc.target) * 100);
                 return (
                   <div
@@ -404,7 +417,7 @@ export function SettingsDrawer() {
             {/* Unlockable 3D Ornaments */}
             <div className="space-y-2 pt-2 border-t-2 border-[#0D0D0F]/15">
               <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78]">
-                Trofeos y adornos 3D
+                Lámparas, trofeos y adornos 3D
               </h3>
 
               {achievements.map((ach) => {
@@ -592,7 +605,7 @@ export function SettingsDrawer() {
                 Bibliotecas y vista principal
               </h3>
               <p className="text-[11px] text-[#5A5A66]">
-                Elegí con ⭐ cuál biblioteca se muestra primero cuando vos o tus amigos abren tu perfil.
+                Elegí con ⭐ cuál biblioteca se abre primero cuando vos o tus amigos visitan tu perfil.
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {bookcaseUnlocks.map((bc) => {
@@ -649,37 +662,44 @@ export function SettingsDrawer() {
               </div>
             </div>
 
-            {/* Gemini API Key */}
-            <div className="space-y-2 pt-3 border-t-2 border-[#0D0D0F]/15">
-              <h3 className="font-mono-nexo text-[11px] font-bold uppercase tracking-[0.09em] text-[#901D78] flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5" />
-                IA de Escaneo (Gemini opcional)
-              </h3>
-              <p className="text-[11px] text-[#5A5A66] leading-relaxed">
-                BiblioNexo ya usa Gemini 2.5 Flash desde el servidor. Solo pegá tu clave si querés
-                usar tu propia cuota personal.
-              </p>
-              <input
-                type="password"
-                value={geminiApiKey}
-                onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder="AIzaSy..."
-                className="w-full rounded-[8px] bg-white border-2 border-[#0D0D0F] px-3 py-2 text-xs text-[#1C1C22] placeholder:text-[#5A5A66]/60 focus:outline-none focus:border-[#901D78]"
-              />
-            </div>
-
-            {/* Reset Demo */}
-            <div className="pt-2">
-              <button
-                onClick={() => {
-                  resetDemoLibrary();
-                  setOpen(false);
-                }}
-                className="nexo-btn bg-white text-[#0D0D0F] hover:bg-[#EAE5D7] w-full py-2 text-xs flex items-center justify-center gap-2"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Restaurar libros de ejemplo
-              </button>
+            {/* Safe 2-step Reset Demo */}
+            <div className="pt-3 border-t-2 border-[#0D0D0F]/15">
+              {!confirmReset ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="nexo-btn bg-white text-[#5A5A66] hover:text-[#0D0D0F] hover:bg-[#EAE5D7] w-full py-2 text-xs flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Restaurar biblioteca de ejemplo
+                </button>
+              ) : (
+                <div className="rounded-[10px] border-2 border-red-700 bg-red-50 p-2.5 space-y-2">
+                  <p className="text-[11px] font-medium text-red-800 text-center">
+                    ¿Reemplazar tus libros locales por los 6 libros de ejemplo?
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="nexo-btn bg-white text-[#0D0D0F] py-1.5 text-xs"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetDemoLibrary();
+                        setConfirmReset(false);
+                        setOpen(false);
+                      }}
+                      className="nexo-btn bg-red-700 text-white py-1.5 text-xs"
+                    >
+                      Sí, restaurar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

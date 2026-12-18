@@ -119,6 +119,7 @@ function CameraOrbitControls({
 
     if (counterFocusPos) {
       wasFocusedRef.current = true;
+      controls.enabled = false;
       controls.minDistance = 0.85;
       const [cx, cy, cz] = counterFocusPos;
       // Center the wooden sign squarely in the viewport
@@ -131,7 +132,7 @@ function CameraOrbitControls({
       currentCenterXRef.current = controls.target.x;
       controls.update();
 
-      // Project exact 3D corners of the lower dark-wood nameplate & 3 digit tiles into pixel screen coordinates
+      // Project exact 3D corners of the left/right wooden triangles & 3 digit tiles into pixel hitboxes
       const rect = gl.domElement.getBoundingClientRect();
       const projectBox = (minX: number, maxX: number, minY: number, maxY: number, z: number) => {
         const tl = new THREE.Vector3(cx + minX, cy + maxY, cz + z).project(camera);
@@ -144,19 +145,22 @@ function CameraOrbitControls({
           left: Math.round(left),
           top: Math.round(top),
           width: Math.max(40, Math.round(right - left)),
-          height: Math.max(24, Math.round(bottom - top)),
+          height: Math.max(40, Math.round(bottom - top)),
         };
       };
 
-      const banner = projectBox(-0.29, 0.29, -0.39, -0.285, 0.02);
+      const minus = projectBox(-0.37, -0.26, -0.155, -0.025, 0.036);
+      const plus = projectBox(0.26, 0.37, -0.155, -0.025, 0.036);
       const digits = projectBox(-0.25, 0.25, -0.195, 0.015, 0.042);
-      const sig = `${banner.left},${banner.top},${banner.width},${banner.height}|${digits.left},${digits.top},${digits.width},${digits.height}`;
+      const sig = `${minus.left},${minus.top},${minus.width}|${plus.left},${plus.top},${plus.width}|${digits.left},${digits.top},${digits.width},${digits.height}`;
       if (sig !== lastRectSigRef.current) {
         lastRectSigRef.current = sig;
-        setCounterScreenRects({ banner, digits });
+        setCounterScreenRects({ minus, plus, digits });
       }
       return;
     }
+
+    controls.enabled = true;
 
     if (wasFocusedRef.current) {
       // Smoothly zoom back out to the active bookcase view when closing the counter editor
@@ -362,8 +366,6 @@ function RoomBookcasesAndBooks({
   const selectBook = useLibraryStore((s) => s.selectBook);
   const isReadingCounterFocused = useLibraryStore((s) => s.isReadingCounterFocused);
   const setReadingCounterFocused = useLibraryStore((s) => s.setReadingCounterFocused);
-  const setEditingCounterNumber = useLibraryStore((s) => s.setEditingCounterNumber);
-  const updateReadingCounter = useLibraryStore((s) => s.updateReadingCounter);
 
   const books = viewingProfile ? viewingBooks : myBooks;
   const activeProfile = viewingProfile || myProfile;
@@ -371,10 +373,8 @@ function RoomBookcasesAndBooks({
   const decor = viewingProfile ? viewingProfile.decor : myDecor;
   const isNight = themeId === 'dark-academia';
 
-  const counterCount =
-    decor.readingCounterCount !== undefined
-      ? decor.readingCounterCount
-      : books.filter((b) => b.readingStatus === 'read').length;
+  // Independent personal annual counter (starts at 0, decoupled from books marked as "read")
+  const counterCount = decor.readingCounterCount ?? 0;
   const defaultCounterName = activeProfile?.displayName
     ? `Biblioteca de ${activeProfile.displayName.split(' ')[0]}`
     : activeProfile?.username
@@ -691,11 +691,7 @@ function RoomBookcasesAndBooks({
         label={counterLabel}
         isFocused={isReadingCounterFocused}
         canEdit={!viewingProfile}
-        hideBannerText={isReadingCounterFocused && !viewingProfile}
         onSelect={() => setReadingCounterFocused(true)}
-        onIncrement={() => updateReadingCounter({ count: Math.min(999, counterCount + 1) })}
-        onDecrement={() => updateReadingCounter({ count: Math.max(0, counterCount - 1) })}
-        onClickNumber={() => setEditingCounterNumber(true)}
       />
 
       {/* 3D Books across all Bookcases */}

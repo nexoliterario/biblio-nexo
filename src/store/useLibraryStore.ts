@@ -74,7 +74,8 @@ interface LibraryState {
   isReadingCounterFocused: boolean;
   isEditingCounterNumber: boolean;
   counterScreenRects: {
-    banner: { left: number; top: number; width: number; height: number };
+    minus: { left: number; top: number; width: number; height: number };
+    plus: { left: number; top: number; width: number; height: number };
     digits: { left: number; top: number; width: number; height: number };
   } | null;
   storyShareTarget: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null;
@@ -138,7 +139,8 @@ interface LibraryState {
   setEditingCounterNumber: (editing: boolean) => void;
   setCounterScreenRects: (
     rects: {
-      banner: { left: number; top: number; width: number; height: number };
+      minus: { left: number; top: number; width: number; height: number };
+      plus: { left: number; top: number; width: number; height: number };
       digits: { left: number; top: number; width: number; height: number };
     } | null
   ) => void;

@@ -81,6 +81,7 @@ interface LibraryState {
   storyShareTarget: { mode: 'shelfie' } | { mode: 'review'; book: Book } | null;
   unlockedAchievementIds: MovableDecorId[];
   achievementToast: AchievementStatus | null;
+  achievementQueue: AchievementStatus[];
   nexoCatalog: NexoCatalogItem[];
   catalogSource: 'fallback' | 'live';
   isSyncingCatalog: boolean;
@@ -372,8 +373,9 @@ export const useLibraryStore = create<LibraryState>()(
       isEditingCounterNumber: false,
       counterScreenRects: null,
       storyShareTarget: null,
-      unlockedAchievementIds: ['crystal', 'hourglass'],
+      unlockedAchievementIds: ['crystal', 'hourglass', 'starLamp', 'fireflyJar'],
       achievementToast: null,
+      achievementQueue: [],
       nexoCatalog: NEXO_CATALOG_FALLBACK,
       catalogSource: 'fallback',
       isSyncingCatalog: false,
@@ -427,12 +429,18 @@ export const useLibraryStore = create<LibraryState>()(
               0,
               Math.min(BOOKCASE_MODELS.length - 1, profile.decor?.primaryBookcaseIndex ?? 0)
             );
+            const alreadyUnlockedOnLoad = computeAchievements(cloudBooks)
+              .filter((a) => a.unlocked)
+              .map((a) => a.decorId);
             set({
               profile,
               userEmail: user.email || null,
               books: cloudBooks,
               themeId: profile.themeId,
               decor: profile.decor,
+              unlockedAchievementIds: Array.from(
+                new Set([...get().unlockedAchievementIds, ...alreadyUnlockedOnLoad])
+              ),
               activeBookcaseIndex: get().viewingProfile ? get().activeBookcaseIndex : primaryIdx,
               isAuthReady: true,
             });
@@ -1020,7 +1028,14 @@ export const useLibraryStore = create<LibraryState>()(
         }
       },
       setStoryShareTarget: (storyShareTarget) => set({ storyShareTarget }),
-      dismissAchievementToast: () => set({ achievementToast: null }),
+      dismissAchievementToast: () =>
+        set((state) => {
+          const [next, ...rest] = state.achievementQueue;
+          return {
+            achievementToast: next || null,
+            achievementQueue: rest,
+          };
+        }),
 
       checkNewAchievements: () => {
         const currentAchievements = computeAchievements(get().books);
@@ -1029,12 +1044,16 @@ export const useLibraryStore = create<LibraryState>()(
           (a) => a.unlocked && !alreadyKnown.has(a.decorId)
         );
         if (newlyUnlocked.length > 0) {
+          const currentToast = get().achievementToast;
+          const nextToast = currentToast || newlyUnlocked[0];
+          const extraToQueue = currentToast ? newlyUnlocked : newlyUnlocked.slice(1);
           set({
             unlockedAchievementIds: [
               ...get().unlockedAchievementIds,
               ...newlyUnlocked.map((a) => a.decorId),
             ],
-            achievementToast: newlyUnlocked[0],
+            achievementToast: nextToast,
+            achievementQueue: [...get().achievementQueue, ...extraToQueue],
           });
         }
       },
@@ -1055,7 +1074,16 @@ export const useLibraryStore = create<LibraryState>()(
         unlockedAchievementIds: state.unlockedAchievementIds,
       }),
       onRehydrateStorage: () => (state) => {
-        if (state && !state.viewingProfile) {
+        if (!state) return;
+        // Silently register achievements already earned before this session so future toasts
+        // always announce the exact achievement the reader just unlocked!
+        const alreadyEarned = computeAchievements(state.books || [])
+          .filter((a) => a.unlocked)
+          .map((a) => a.decorId);
+        state.unlockedAchievementIds = Array.from(
+          new Set([...(state.unlockedAchievementIds || []), ...alreadyEarned])
+        );
+        if (!state.viewingProfile) {
           const primaryIdx = Math.max(
             0,
             Math.min(BOOKCASE_MODELS.length - 1, state.decor?.primaryBookcaseIndex ?? 0)
